@@ -106,7 +106,7 @@ jobs:
           curl -fsS http://localhost:8000/health
           total=$(curl -fsS http://localhost:8000/api/v1/datasets | python3 -c "import sys, json; print(json.load(sys.stdin)['total'])")
           echo "published datasets: $total"
-          test "$total" -ge 1
+          test "$total" -eq 3   # all three demo datasets pass verification
       - name: Web serves the home page
         run: curl -fsS -o /dev/null -w "%{http_code}\n" http://localhost:3000/
       - name: Logs on failure
