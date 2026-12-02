@@ -41,8 +41,20 @@ jobs:
 
   # ── API tests ─────────────────────────────────────────────────────────────
   api-tests:
-    name: API tests
+    name: API tests (Postgres)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        # Same major version as production, with pgvector for Module 1.
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: datrust_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: apps/api
@@ -56,12 +68,7 @@ jobs:
       - run: pip install -r requirements.txt
       - name: pytest
         env:
-          SECRET_KEY: test-secret-key-for-ci-only-32-chars
-          DATABASE_URL: sqlite:///./test.db
-          SUPABASE_URL: https://test.supabase.co
-          SUPABASE_SERVICE_KEY: test-key
-          STRIPE_SECRET_KEY: sk_test_dummy
-          STRIPE_WEBHOOK_SECRET: whsec_dummy
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/datrust_test
         run: pytest tests/ -q --tb=short
 
   # ── Web build ─────────────────────────────────────────────────────────────

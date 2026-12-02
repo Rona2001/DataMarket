@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# Embedded Postgres (with pgvector) so tests run locally without Docker.
+# CI uses a Postgres service container instead (TEST_DATABASE_URL).
+pgserver==0.1.4

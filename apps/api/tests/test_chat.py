@@ -8,6 +8,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 import pytest
+
 from app.core import llm
 from app.core.config import settings
 from app.core.security import get_current_active_seller, get_current_user, hash_password
@@ -195,7 +196,7 @@ class TestRoutes:
             yield from ["[[NO_", "ANSWER]] Not in ", "the listing. See ", link]
 
         # the stream writes its logs through its own session: point it at the test DB
-        from tests.conftest import TestSessionLocal
+        from app.db.session import SessionLocal as TestSessionLocal
         with patch.object(llm, "stream", fake_stream), patch.object(chat_service, "SessionLocal", TestSessionLocal):
             res = client.post("/api/v1/chat/stream", json={"message": "sampling?", "dataset_id": str(world["nlp"].id)})
         assert res.status_code == 200 and res.headers["content-type"].startswith("text/event-stream")

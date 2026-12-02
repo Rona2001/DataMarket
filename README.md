@@ -22,7 +22,7 @@ This monorepo is also an AI-engineering portfolio. Every AI feature ships with t
 See [docs/step0-audit.md](docs/step0-audit.md) for the audit, target architecture and migration plan.
 
 - [x] PR 0: monorepo layout, lint, secret scan, CI per app
-- [ ] PR 1: green test suite on Postgres
+- [x] PR 1: green test suite on Postgres, storage interface
 - [ ] PR 2: Alembic baseline, separate dev database
 - [ ] PR 3: one-command Docker Compose
 - [ ] Module 1: agentic chat with data + evals
@@ -41,6 +41,15 @@ cp .env.example .env   # fill in values
 cd apps/web && npm install
 NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev
 ```
+
+### Tests
+
+```bash
+cd apps/api && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pytest -q
+```
+
+Tests run on a real Postgres 16. Locally, an embedded server (`pgserver`, bundled with pgvector) starts on its own, so you don't need Docker. In CI, a Postgres service container is used via `TEST_DATABASE_URL`. The suite refuses any database whose name lacks `test`, uses local file storage, and blanks every outbound API key.
 
 A one-command Docker Compose setup lands in PR 3.
 
