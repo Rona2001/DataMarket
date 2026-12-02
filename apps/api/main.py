@@ -19,8 +19,8 @@ from app.api.routes import (
     verification,
 )
 from app.core.config import settings
-from app.db.session import Base, engine
-from app.models import alert, dataset, dataset_request, favorite, purchase, quality_report, review, subscription, user  # noqa: F401 — registers models with Base
+from app.db.migrate import run_migrations
+from app.db.session import check_database_target
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -39,10 +39,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ── Create DB tables on startup (runs alembic-free) ───────────────────────────
+# ── Database schema: Alembic migrations on startup (see app/db/migrate.py) ─────
 @app.on_event("startup")
-def create_tables():
-    Base.metadata.create_all(bind=engine)
+def migrate_database():
+    check_database_target()
+    if settings.RUN_MIGRATIONS_ON_STARTUP:
+        run_migrations()
 
 # ── Routes ────────────────────────────────────────────────────────────────────
 API_PREFIX = "/api/v1"

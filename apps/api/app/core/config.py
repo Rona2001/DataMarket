@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     ALGORITHM: str = "HS256"
 
+    # Environment. "development" refuses a remote database unless ALLOW_REMOTE_DB=true,
+    # so a local run cannot write to production by accident.
+    APP_ENV: str = "production"
+    ALLOW_REMOTE_DB: bool = False
+    RUN_MIGRATIONS_ON_STARTUP: bool = True
+
     # Object storage: "supabase" (production) or "local" (tests, Docker dev stack)
     STORAGE_BACKEND: str = "supabase"
     LOCAL_STORAGE_DIR: str = "./.storage"
