@@ -71,6 +71,23 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/datrust_test
         run: pytest tests/ -q --tb=short
 
+  # ── Ingestion pipeline (offline: HTTP is mocked) ──────────────────────────
+  ingest:
+    name: Ingestion pipeline (mypy strict + tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pipelines/ingest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: pipelines/ingest/uv.lock
+      - run: uv sync --locked
+      - run: uv run mypy datrust_ingest --config-file ../../pyproject.toml
+      - run: uv run pytest -q
+
   # ── Web build ─────────────────────────────────────────────────────────────
   web:
     name: Web build

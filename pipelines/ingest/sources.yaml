@@ -1,0 +1,224 @@
+# Public datasets ingested for Module 1 (retrieval, agent, evals).
+#
+# Every source is openly licensed and fetched from the publisher. The exact
+# bytes used are pinned in sources.lock.json (sha256), so profiles, cards and
+# eval answers are reproducible. Publishers revise data: when a hash changes,
+# the run fails until you re-pin with `--update-lock`.
+#
+# Column `type` drives coercion: string | category | integer | float | year | month | date
+# A column listed under `key` must be unique as a combination.
+
+sources:
+  - id: eurostat_unemployment_monthly
+    title: Monthly unemployment rate by country (seasonally adjusted)
+    description: >-
+      Unemployment rate as a percentage of the active population, all ages and
+      both sexes, seasonally adjusted, for EU and EFTA countries and EU/euro-area
+      aggregates. Monthly, January 2015 to December 2024.
+    publisher: Eurostat
+    source_url: https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table
+    license: {name: CC BY 4.0, url: https://creativecommons.org/licenses/by/4.0/}
+    language: en
+    domain: labour market
+    format: sdmx_csv
+    url: https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/une_rt_m/M.SA.TOTAL.PC_ACT.T.?format=SDMX-CSV&startPeriod=2015-01&endPeriod=2024-12
+    columns:
+      geo: {type: category, description: "Country or aggregate code (ISO 3166 alpha-2 except EL = Greece; EU27_2020 = EU27, EA20 = euro area)"}
+      period: {type: month, description: "Reference month"}
+      value: {type: float, description: "Unemployment rate, % of active population"}
+      flag: {type: category, optional: true, description: "Eurostat observation flag: b = break in series, p = provisional, e = estimated, u = low reliability, empty = none"}
+    key: [geo, period]
+    temporal: period
+    geo: geo
+    expected_rows: {min: 3000, max: 6000}
+
+  - id: eurostat_gdp_annual
+    title: Annual GDP at current prices by country
+    description: >-
+      Gross domestic product at market prices, current prices in million euro,
+      for EU and EFTA countries, candidates and aggregates. Annual, 2010 to 2023.
+    publisher: Eurostat
+    source_url: https://ec.europa.eu/eurostat/databrowser/view/nama_10_gdp/default/table
+    license: {name: CC BY 4.0, url: https://creativecommons.org/licenses/by/4.0/}
+    language: en
+    domain: national accounts
+    format: sdmx_csv
+    url: https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/nama_10_gdp/A.CP_MEUR.B1GQ.?format=SDMX-CSV&startPeriod=2010&endPeriod=2023
+    columns:
+      geo: {type: category, description: "Country or aggregate code (ISO 3166 alpha-2 except EL = Greece; EU27_2020 = EU27, EA20 = euro area)"}
+      period: {type: year, description: "Reference year"}
+      value: {type: float, description: "GDP at market prices, million euro, current prices"}
+      flag: {type: category, optional: true, description: "Eurostat observation flag: b = break in series, p = provisional, e = estimated, empty = none"}
+    key: [geo, period]
+    temporal: period
+    geo: geo
+    expected_rows: {min: 400, max: 1000}
+
+  - id: eurostat_tourism_nights_monthly
+    title: Monthly nights spent by non-residents in tourist accommodation
+    description: >-
+      Nights spent by non-resident guests in hotels, holiday and short-stay
+      accommodation, camping grounds and caravan parks (NACE I55.1 to I55.3),
+      by country. Monthly, January 2019 to December 2024, which covers the
+      COVID-19 collapse and recovery.
+    publisher: Eurostat
+    source_url: https://ec.europa.eu/eurostat/databrowser/view/tour_occ_nim/default/table
+    license: {name: CC BY 4.0, url: https://creativecommons.org/licenses/by/4.0/}
+    language: en
+    domain: tourism
+    format: sdmx_csv
+    url: https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/tour_occ_nim/M.TOTAL.NR.I551-I553.?format=SDMX-CSV&startPeriod=2019-01&endPeriod=2024-12
+    columns:
+      geo: {type: category, description: "Country or aggregate code (ISO 3166 alpha-2 except EL = Greece; EU27_2020 = EU27)"}
+      period: {type: month, description: "Reference month"}
+      value: {type: float, description: "Number of nights spent by non-residents"}
+      flag: {type: category, optional: true, description: "Eurostat observation flag: c = confidential, e = estimated, p = provisional, b = break in series, empty = none"}
+    key: [geo, period]
+    temporal: period
+    geo: geo
+    expected_rows: {min: 2000, max: 4000}
+
+  - id: eurostat_inflation_monthly
+    title: Monthly inflation rate (HICP, all items)
+    description: >-
+      Harmonised index of consumer prices, all items: annual rate of change in
+      percent (inflation), by country and aggregate. Monthly, January 2015 to
+      December 2024, including the 2022 energy-price inflation peak.
+    publisher: Eurostat
+    source_url: https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_manr/default/table
+    license: {name: CC BY 4.0, url: https://creativecommons.org/licenses/by/4.0/}
+    language: en
+    domain: prices
+    format: sdmx_csv
+    url: https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/prc_hicp_manr/M.RCH_A.CP00.?format=SDMX-CSV&startPeriod=2015-01&endPeriod=2024-12
+    columns:
+      geo: {type: category, description: "Country or aggregate code (ISO 3166 alpha-2 except EL = Greece; EU27_2020 = EU27, EA = euro area changing composition)"}
+      period: {type: month, description: "Reference month"}
+      value: {type: float, description: "Annual rate of change of the HICP, percent"}
+      flag: {type: category, optional: true, description: "Eurostat observation flag: d = definition differs, p = provisional, e = estimated, empty = none"}
+    key: [geo, period]
+    temporal: period
+    geo: geo
+    expected_rows: {min: 3000, max: 6000}
+
+  - id: worldbank_life_expectancy
+    title: Life expectancy at birth by country
+    description: >-
+      Life expectancy at birth, total (years), for every country and for World
+      Bank regional and income aggregates (rows such as "Euro area" or
+      "Low income" are aggregates, not countries). Annual, 2000 to 2022.
+      Source data: United Nations World Population Prospects.
+    publisher: World Bank
+    source_url: https://data.worldbank.org/indicator/SP.DYN.LE00.IN
+    license: {name: CC BY 4.0, url: https://datacatalog.worldbank.org/public-licenses}
+    language: en
+    domain: health
+    format: worldbank_json
+    url: https://api.worldbank.org/v2/country/all/indicator/SP.DYN.LE00.IN?format=json&per_page=20000&date=2000:2022
+    columns:
+      country: {type: string, description: "Country or aggregate name"}
+      iso3: {type: category, description: "ISO 3166 alpha-3 code for countries; World Bank code for aggregates (e.g. EMU = Euro area, XD = High income, XM = Low income)"}
+      year: {type: year, description: "Reference year"}
+      value: {type: float, optional: true, description: "Life expectancy at birth, years (empty when not available, mostly for small territories)"}
+    key: [iso3, year]
+    temporal: year
+    geo: iso3
+    expected_rows: {min: 5000, max: 7000}
+
+  - id: odre_regional_energy
+    title: Consommation annuelle brute d'électricité et de gaz par région
+    description: >-
+      Consommation annuelle brute d'électricité (RTE) et de gaz (NaTran,
+      Teréga) par région française métropolitaine, en GWh, avec le statut
+      (définitif ou provisoire) de chaque valeur. Annual consumption of
+      electricity and gas per French region.
+    publisher: ODRE (RTE, NaTran, Teréga)
+    source_url: https://odre.opendatasoft.com/explore/dataset/consommation-annuelle-brute-regionale/
+    license: {name: Licence Ouverte v2.0 (Etalab), url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/}
+    language: fr
+    domain: energy
+    format: csv
+    url: https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets/consommation-annuelle-brute-regionale/exports/csv?delimiter=%3B
+    csv: {sep: ";", encoding: utf-8-sig}
+    drop_columns: [geo_shape_region, geo_point_region]
+    columns:
+      annee: {type: year, description: "Année"}
+      region: {type: category, description: "Nom de la région"}
+      code_insee_region: {type: category, description: "Code INSEE de la région"}
+      consommation_brute_electricite_rte: {type: float, description: "Consommation brute d'électricité, GWh (source RTE)"}
+      statut_rte: {type: category, description: "Statut de la donnée électricité: Définitif ou Provisoire"}
+      consommation_brute_gaz_gwh_pcs_0degc_natran: {type: float, description: "Consommation brute de gaz sur le réseau NaTran, GWh PCS 0°C"}
+      statut_natran: {optional: true, type: category, description: "Statut de la donnée gaz NaTran"}
+      consommation_brute_gaz_gwh_pcs_0degc_terega: {optional: true, type: float, description: "Consommation brute de gaz sur le réseau Teréga, GWh PCS 0°C (régions du sud-ouest seulement)"}
+      statut_terega: {optional: true, type: category, description: "Statut de la donnée gaz Teréga"}
+      consommation_brute_gaz_totale_gwh_pcs_0degc: {type: float, description: "Consommation brute de gaz totale, GWh PCS 0°C"}
+      consommation_brute_totale_gwh: {type: float, description: "Consommation brute totale électricité + gaz, GWh"}
+    key: [annee, code_insee_region]
+    temporal: annee
+    geo: region
+    expected_rows: {min: 100, max: 400}
+
+  - id: sncf_stations
+    title: Gares de voyageurs SNCF
+    description: >-
+      Liste des gares de voyageurs exploitées par SNCF Gares & Connexions, avec
+      leur segment de fréquentation (A: plus de 250 000 voyageurs par an ou
+      gare nationale, B: plus de 100 000, C: gares locales), leur commune
+      (code INSEE) et leur position. List of French passenger railway stations.
+    publisher: SNCF Gares & Connexions
+    source_url: https://ressources.data.sncf.com/explore/dataset/gares-de-voyageurs/
+    license: {name: ODbL 1.0, url: https://opendatacommons.org/licenses/odbl/1-0/}
+    language: fr
+    domain: transport
+    format: csv
+    url: https://ressources.data.sncf.com/api/explore/v2.1/catalog/datasets/gares-de-voyageurs/exports/csv?delimiter=%3B
+    csv: {sep: ";", encoding: utf-8-sig}
+    columns:
+      nom: {type: string, description: "Nom de la gare"}
+      libellecourt: {type: string, description: "Code court de la gare (trigramme)"}
+      segment_drg: {type: category, description: "Segment de fréquentation: A, B ou C (voir description)"}
+      position_geographique: {type: string, description: "Latitude, longitude (WGS84)"}
+      codeinsee: {type: category, description: "Code INSEE de la commune de la gare"}
+      codes_uic: {type: string, description: "Code(s) UIC de la gare"}
+      id: {type: string, description: "Identifiant unique de la gare"}
+    key: [id]
+    geo: codeinsee
+    expected_rows: {min: 2500, max: 3200}
+
+  - id: onisr_road_accidents_2023
+    title: Accidents corporels de la circulation routière 2023 (caractéristiques)
+    description: >-
+      Une ligne par accident corporel survenu en France en 2023: date, heure,
+      lieu (département, commune, adresse, coordonnées), conditions de
+      lumière et météo, type de collision. Les champs sont codés: voir la
+      description de chaque colonne. Base BAAC publiée par l'ONISR. One row
+      per injury road accident in France in 2023.
+    publisher: ONISR (Observatoire national interministériel de la sécurité routière)
+    source_url: https://www.data.gouv.fr/datasets/bases-de-donnees-annuelles-des-accidents-corporels-de-la-circulation-routiere-annees-de-2005-a-2023/
+    license: {name: Licence Ouverte v2.0 (Etalab), url: https://www.etalab.gouv.fr/licence-ouverte-open-licence/}
+    language: fr
+    domain: road safety
+    format: csv
+    url: https://static.data.gouv.fr/resources/bases-de-donnees-annuelles-des-accidents-corporels-de-la-circulation-routiere-annees-de-2005-a-2023/20241028-103125/caract-2023.csv
+    csv: {sep: ";", decimal: ",", encoding: utf-8}
+    rename: {Num_Acc: num_acc, long: lon}
+    columns:
+      num_acc: {type: string, description: "Identifiant de l'accident"}
+      jour: {type: integer, description: "Jour du mois"}
+      mois: {type: integer, description: "Mois (1 à 12)"}
+      an: {type: year, description: "Année"}
+      hrmn: {type: string, description: "Heure et minutes (HH:MM)"}
+      lum: {type: category, description: "Lumière: 1 plein jour, 2 crépuscule ou aube, 3 nuit sans éclairage public, 4 nuit avec éclairage public non allumé, 5 nuit avec éclairage public allumé"}
+      dep: {type: category, description: "Code département (2A/2B Corse, 971 à 976 outre-mer)"}
+      com: {type: category, description: "Code INSEE de la commune"}
+      agg: {type: category, description: "Localisation: 1 hors agglomération, 2 en agglomération"}
+      int: {type: category, description: "Intersection: 1 hors intersection, 2 en X, 3 en T, 4 en Y, 5 plus de 4 branches, 6 giratoire, 7 place, 8 passage à niveau, 9 autre"}
+      atm: {type: category, description: "Conditions atmosphériques: -1 non renseigné, 1 normale, 2 pluie légère, 3 pluie forte, 4 neige ou grêle, 5 brouillard ou fumée, 6 vent fort ou tempête, 7 temps éblouissant, 8 temps couvert, 9 autre"}
+      col: {type: category, description: "Type de collision: -1 non renseigné, 1 deux véhicules frontale, 2 deux véhicules par l'arrière, 3 deux véhicules par le côté, 4 trois véhicules et plus en chaîne, 5 trois véhicules et plus collisions multiples, 6 autre collision, 7 sans collision"}
+      adr: {type: string, description: "Adresse postale du lieu de l'accident (voie), pas une adresse de personne"}
+      lat: {type: float, description: "Latitude (WGS84)"}
+      lon: {type: float, description: "Longitude (WGS84)"}
+    key: [num_acc]
+    temporal: an
+    geo: dep
+    expected_rows: {min: 50000, max: 60000}
