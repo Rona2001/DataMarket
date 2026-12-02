@@ -8,6 +8,7 @@ calls become no-ops rather than raising. This keeps the free quality report
 import logging
 
 import httpx
+
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)

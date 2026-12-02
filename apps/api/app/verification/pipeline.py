@@ -16,6 +16,8 @@ This can be called:
 from datetime import datetime
 
 import numpy as np
+from sqlalchemy.orm import Session
+
 from app.core import storage
 from app.core.config import settings
 from app.db.session import SessionLocal
@@ -23,7 +25,6 @@ from app.models.dataset import Dataset, DatasetStatus
 from app.utils.file_utils import extract_stats, load_dataframe
 from app.verification.pii_detector import scan_for_pii
 from app.verification.quality_scorer import score_dataset
-from sqlalchemy.orm import Session
 
 # Score thresholds
 VERIFICATION_PASS_SCORE = 60.0
@@ -172,15 +173,7 @@ def run_verification(db: Session, dataset: Dataset) -> dict:
 
     # ── Step 1: Fetch file from storage ──────────────────────────────────────
     try:
-        signed_url = storage.generate_signed_url(
-            settings.SUPABASE_STORAGE_BUCKET,
-            dataset.storage_key,
-            expires_in=300,  # 5 min — just enough to download for verification
-        )
-        import httpx
-        response = httpx.get(signed_url, timeout=60)
-        response.raise_for_status()
-        file_bytes = response.content
+        file_bytes = storage.download_file(settings.SUPABASE_STORAGE_BUCKET, dataset.storage_key)
     except Exception as e:
         report["steps"]["fetch"] = {"status": "error", "error": str(e)}
         _mark_failed(db, dataset, f"Could not fetch dataset file: {e}")

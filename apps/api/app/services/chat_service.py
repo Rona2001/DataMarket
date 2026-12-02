@@ -28,6 +28,9 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
 from app.core import llm
 from app.core.config import settings
 from app.db.session import SessionLocal
@@ -35,8 +38,6 @@ from app.models.chat import ChatLog, ChatQuestion
 from app.models.dataset import Dataset, DatasetStatus
 from app.models.user import User
 from app.schemas.request import BUDGET_RANGES, DATA_TYPES, INTENDED_USES, RGPD_CONSTRAINTS, VOLUMES
-from fastapi import HTTPException
-from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 

@@ -1,5 +1,6 @@
 """Tests for dataset upload, listing and management."""
 import json
+import uuid
 
 METADATA = json.dumps({
     "title": "French Housing Prices 2024",
@@ -32,11 +33,11 @@ class TestDatasetUpload:
         assert res.status_code == 201
         data = res.json()
         assert data["title"] == "French Housing Prices 2024"
-        assert data["status"] == "draft"
+        # Upload moves straight to review; verification runs as a background task.
+        assert data["status"] == "pending"
         assert data["price"] == 29.99
         assert data["num_rows"] == 3
         assert data["num_columns"] == 5
-        assert data["checksum"] is not None
 
     def test_upload_requires_seller_role(self, client, auth_buyer, sample_csv_bytes, mock_storage):
         res = client.post(
@@ -87,6 +88,35 @@ class TestDatasetUpload:
             data={"metadata": '{"price": -5}'},  # missing required fields + negative price
         )
         assert res.status_code in (400, 422)
+
+    def test_upload_runs_verification(self, client, auth_seller, sample_csv_bytes, db):
+        res = client.post(
+            "/api/v1/datasets",
+            headers=auth_seller,
+            files={"file": ("housing.csv", sample_csv_bytes, "text/csv")},
+            data={"metadata": METADATA},
+        )
+        from app.models.dataset import Dataset, DatasetStatus
+        dataset = db.get(Dataset, uuid.UUID(res.json()["id"]))
+        assert dataset.status == DatasetStatus.VERIFIED
+        assert dataset.quality_score is not None
+        assert dataset.checksum is not None  # SHA-256 kept server-side, not exposed
+        assert dataset.pii_risk_level in ("none", "low")
+
+    def test_upload_with_pii_is_rejected(self, client, auth_seller, pii_csv_bytes, db):
+        res = client.post(
+            "/api/v1/datasets",
+            headers=auth_seller,
+            files={"file": ("people.csv", pii_csv_bytes, "text/csv")},
+            data={"metadata": METADATA},
+        )
+        from app.models.dataset import Dataset, DatasetStatus
+        dataset = db.get(Dataset, uuid.UUID(res.json()["id"]))
+        assert dataset.status == DatasetStatus.REJECTED
+        assert "Personal data" in dataset.verification_report["rejection_reason"]
+        # A rejected dataset can never be published.
+        res = client.post(f"/api/v1/datasets/{dataset.id}/publish", headers=auth_seller)
+        assert res.status_code == 400
 
 
 class TestDatasetPublish:

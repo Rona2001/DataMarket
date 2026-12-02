@@ -4,10 +4,11 @@ Contact form — relays messages to the support inbox via Brevo.
   POST /contact   — public, no auth. Returns 503 when email isn't configured
                     so the frontend can fall back to showing the address.
 """
-from app.core import brevo
-from app.core.config import settings
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, EmailStr, Field
+
+from app.core import brevo
+from app.core.config import settings
 
 router = APIRouter(tags=["Contact"])
 

@@ -1,3 +1,6 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
 from app.api.routes import (
     alerts,
     auth,
@@ -18,8 +21,6 @@ from app.api.routes import (
 from app.core.config import settings
 from app.db.session import Base, engine
 from app.models import alert, dataset, dataset_request, favorite, purchase, quality_report, review, subscription, user  # noqa: F401 — registers models with Base
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -61,6 +62,17 @@ app.include_router(chat.router, prefix=API_PREFIX)
 app.include_router(favorites.router, prefix=API_PREFIX)
 app.include_router(contact.router, prefix=API_PREFIX)
 app.include_router(billing.router, prefix=API_PREFIX)
+
+# ── Local object storage (dev/tests only, never in production) ─────────────────
+if settings.STORAGE_BACKEND == "local":
+    import os
+
+    from fastapi.staticfiles import StaticFiles
+
+    from app.core.storage import LocalStorage
+
+    os.makedirs(settings.LOCAL_STORAGE_DIR, exist_ok=True)
+    app.mount(LocalStorage.URL_PREFIX, StaticFiles(directory=settings.LOCAL_STORAGE_DIR), name="local-storage")
 
 # ── Health check ──────────────────────────────────────────────────────────────
 @app.get("/health", tags=["System"])

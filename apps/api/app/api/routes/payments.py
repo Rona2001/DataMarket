@@ -20,6 +20,9 @@ Stripe:
 import logging
 
 import stripe
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from sqlalchemy.orm import Session
+
 from app.core import stripe_client
 from app.core.security import get_current_active_seller, get_current_admin, get_current_user
 from app.db.session import get_db
@@ -31,8 +34,6 @@ from app.schemas.purchase import (
     PurchasePublic,
 )
 from app.services import billing_service, purchase_service
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 

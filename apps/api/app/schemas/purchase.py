@@ -1,8 +1,9 @@
 from datetime import datetime
 from uuid import UUID
 
-from app.models.purchase import PurchaseStatus
 from pydantic import BaseModel
+
+from app.models.purchase import PurchaseStatus
 
 
 class PurchaseInitiate(BaseModel):

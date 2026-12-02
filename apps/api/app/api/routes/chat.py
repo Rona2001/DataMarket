@@ -6,13 +6,14 @@ Datia chatbot routes (spec §14).
   POST /chat/request-draft        — turn the conversation into a request-board draft
   GET  /datasets/{id}/questions   — seller: what buyers asked about this dataset
 """
+from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+
 from app.core.security import get_current_active_seller, get_current_user
 from app.db.session import get_db
 from app.schemas.chat import ChatHistory, ChatRequest, ChatResponse, DatasetQuestions, RequestDraft
 from app.services import chat_service
-from fastapi import APIRouter, Depends
-from fastapi.responses import StreamingResponse
-from sqlalchemy.orm import Session
 
 router = APIRouter(tags=["Chatbot"])
 

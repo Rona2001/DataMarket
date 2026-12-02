@@ -1,46 +1,92 @@
 """
-Test configuration — shared fixtures for all tests.
+Shared test fixtures.
 
-Uses a separate SQLite in-memory database so tests never touch production.
-Mocks Supabase Storage and Stripe so tests run offline with no API keys.
+Tests run against a real Postgres (the production engine), never SQLite, so
+UUID columns, enums and JSON behave as in production.
+
+Database selection, in order:
+  1. TEST_DATABASE_URL (CI sets it to a Postgres service container)
+  2. an embedded Postgres started with `pgserver` (local dev, no Docker needed)
+
+The environment is fixed BEFORE the app is imported: background tasks open
+their own SessionLocal from DATABASE_URL, so overriding get_db alone would let
+them reach whatever database .env points at. For the same reason, every
+outbound integration key is blanked, so no test can send a real email or LLM call.
 """
+import os
+import tempfile
 from unittest.mock import MagicMock, patch
 
 import pytest
-from app.db.session import Base, get_db
-from fastapi.testclient import TestClient
-from main import app
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-
-# ── In-memory test database ───────────────────────────────────────────────────
-
-TEST_DB_URL = "sqlite:///./test.db"
-
-engine = create_engine(TEST_DB_URL, connect_args={"check_same_thread": False})
-TestSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
-def override_get_db():
-    db = TestSessionLocal()
+def _test_database_url() -> str:
+    url = os.environ.get("TEST_DATABASE_URL")
+    if url:
+        return url
     try:
-        yield db
-    finally:
-        db.close()
+        import pgserver
+    except ImportError as exc:  # pragma: no cover
+        raise RuntimeError(
+            "No test database: set TEST_DATABASE_URL or `pip install -r requirements-dev.txt`"
+        ) from exc
+    srv = pgserver.get_server(os.path.join(tempfile.gettempdir(), "datrust-pgtest"), cleanup_mode="stop")
+    from sqlalchemy import create_engine, text
+
+    admin = create_engine(srv.get_uri(), isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        if not conn.execute(text("SELECT 1 FROM pg_database WHERE datname = 'datrust_test'")).scalar():
+            conn.execute(text("CREATE DATABASE datrust_test"))
+    admin.dispose()
+    return srv.get_uri().replace("/postgres?", "/datrust_test?")
 
 
-app.dependency_overrides[get_db] = override_get_db
+TEST_DB_URL = _test_database_url()
+if "test" not in TEST_DB_URL.rsplit("/", 1)[-1].split("?")[0]:
+    raise RuntimeError(f"Refusing to run tests against a database whose name lacks 'test': {TEST_DB_URL}")
+
+os.environ.update({
+    "DATABASE_URL": TEST_DB_URL,
+    "SECRET_KEY": "test-secret-key-for-tests-only-32-chars!",
+    "STORAGE_BACKEND": "local",
+    "LOCAL_STORAGE_DIR": tempfile.mkdtemp(prefix="datrust-storage-"),
+    "STRIPE_SECRET_KEY": "sk_test_dummy",
+    "STRIPE_WEBHOOK_SECRET": "whsec_dummy",
+    # No real outbound calls from tests.
+    "BREVO_API_KEY": "",
+    "GROQ_API_KEY": "",
+    "MISTRAL_API_KEY": "",
+    "CHAT_PROVIDER": "groq",
+    "SUPABASE_URL": "https://test.supabase.invalid",
+    "SUPABASE_SERVICE_KEY": "",
+})
+
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+
+from app.db.session import Base, SessionLocal, engine  # noqa: E402
+from main import app  # noqa: E402
 
 
-# ── Fixtures ──────────────────────────────────────────────────────────────────
-
-@pytest.fixture(autouse=True)
-def setup_database():
-    """Fresh database for every test."""
+@pytest.fixture(scope="session", autouse=True)
+def _schema():
+    Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     yield
     Base.metadata.drop_all(bind=engine)
+    engine.dispose()
 
+
+@pytest.fixture(autouse=True)
+def setup_database(_schema):
+    """Empty every table after each test (much faster than recreating the schema)."""
+    yield
+    tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    with engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+
+
+# ── Fixtures ──────────────────────────────────────────────────────────────────
 
 @pytest.fixture
 def client():
@@ -49,7 +95,7 @@ def client():
 
 @pytest.fixture
 def db():
-    db = TestSessionLocal()
+    db = SessionLocal()
     try:
         yield db
     finally:
@@ -120,31 +166,32 @@ def auth_seller(seller_token):
 
 @pytest.fixture
 def sample_csv_bytes():
-    """A small valid CSV file for upload tests."""
+    """A small, PII-free CSV (aggregated housing figures) that passes verification."""
     content = (
-        "id,name,age,city,salary\n"
-        "1,Alice,30,Paris,55000\n"
-        "2,Bob,25,Lyon,42000\n"
-        "3,Charlie,35,Marseille,61000\n"
+        "commune,year,surface_m2,rooms,price_eur\n"
+        "Paris,2024,48,2,512000\n"
+        "Lyon,2024,65,3,298000\n"
+        "Marseille,2023,72,3,231000\n"
+    )
+    return content.encode("utf-8")
+
+
+@pytest.fixture
+def pii_csv_bytes():
+    """A CSV with direct identifiers: the publication gate must reject it."""
+    content = (
+        "id,full_name,email,phone\n"
+        "1,Alice Martin,alice.martin@example.com,+33 6 12 34 56 78\n"
+        "2,Bob Durand,bob.durand@example.com,+33 6 98 76 54 32\n"
+        "3,Chloe Petit,chloe.petit@example.com,+33 7 11 22 33 44\n"
     )
     return content.encode("utf-8")
 
 
 @pytest.fixture
 def mock_storage():
-    """Mock all Supabase storage calls."""
-    with patch("app.core.storage.get_supabase") as mock:
-        supabase = MagicMock()
-        mock.return_value = supabase
-        supabase.storage.from_().upload.return_value = {"Key": "test-key"}
-        supabase.storage.from_().create_signed_url.return_value = {
-            "signedURL": "https://supabase.example.com/signed/test-dataset.csv?token=abc123"
-        }
-        supabase.storage.from_().get_public_url.return_value = (
-            "https://supabase.example.com/public/test-sample.csv"
-        )
-        supabase.storage.from_().remove.return_value = {}
-        yield supabase
+    """Kept for test signatures: storage is the local backend, so nothing to mock."""
+    yield None
 
 
 @pytest.fixture

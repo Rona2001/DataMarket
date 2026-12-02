@@ -16,12 +16,13 @@ import uuid
 from datetime import datetime
 
 import stripe
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
 from app.core import stripe_client
 from app.core.config import settings
 from app.models.subscription import Subscription
 from app.models.user import User
-from fastapi import HTTPException
-from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 

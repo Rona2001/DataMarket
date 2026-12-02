@@ -17,7 +17,12 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     ALGORITHM: str = "HS256"
 
-    # Supabase Storage
+    # Object storage: "supabase" (production) or "local" (tests, Docker dev stack)
+    STORAGE_BACKEND: str = "supabase"
+    LOCAL_STORAGE_DIR: str = "./.storage"
+    PUBLIC_API_URL: str = "http://localhost:8000"   # base for local-storage URLs
+
+    # Supabase Storage (bucket names are used by both backends)
     SUPABASE_URL: str = ""
     SUPABASE_SERVICE_KEY: str = ""          # service_role key (server-side only)
     SUPABASE_STORAGE_BUCKET: str = "datasets"

@@ -10,12 +10,13 @@ Public:
   GET    /alerts/unsubscribe/{token}  — RGPD one-click unsubscribe from an email link
 """
 
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.schemas.alert import FollowInput, FollowPublic
 from app.services import alert_service
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/alerts", tags=["Alerts"])
 

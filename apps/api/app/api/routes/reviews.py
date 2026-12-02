@@ -12,12 +12,13 @@ Seller (auth):
   POST /reviews/{review_id}/respond        — respond once to a review
 """
 
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
 from app.core.security import get_current_active_seller, get_current_user
 from app.db.session import get_db
 from app.schemas.review import ReviewCreate, ReviewEligibility, ReviewPublic, ReviewRespond
 from app.services import review_service
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
 
 router = APIRouter(tags=["Reviews"])
 

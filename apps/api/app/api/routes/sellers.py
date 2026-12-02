@@ -12,12 +12,13 @@ nightly/on-write later if needed).
 """
 from uuid import UUID
 
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
 from app.db.session import get_db
 from app.models.dataset import Dataset, DatasetStatus
 from app.models.user import User
 from app.schemas.user import SellerProfile
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/sellers", tags=["Sellers"])
 

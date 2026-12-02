@@ -1,3 +1,7 @@
+from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.orm import Session
+
 from app.core import brevo, notifications
 from app.core.config import settings
 from app.core.security import get_current_user
@@ -17,9 +21,6 @@ from app.services.auth_service import (
     request_password_reset,
     reset_password,
 )
-from fastapi import APIRouter, BackgroundTasks, Depends
-from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 

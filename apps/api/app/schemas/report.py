@@ -1,8 +1,9 @@
 from datetime import datetime
 from typing import Any
 
-from app.models.quality_report import ReportStatus
 from pydantic import BaseModel
+
+from app.models.quality_report import ReportStatus
 
 
 class QualityReportPublic(BaseModel):

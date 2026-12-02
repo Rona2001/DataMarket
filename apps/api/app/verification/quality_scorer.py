@@ -57,7 +57,8 @@ def score_dataset(
     weighted_score = sum(
         dimensions[dim]["score"] * WEIGHTS[dim] for dim in dimensions
     )
-    final_score = round(weighted_score, 1)
+    # float(): pandas sums return numpy scalars, which leak np.bool_/np.float64 to callers.
+    final_score = round(float(weighted_score), 1)
 
     if final_score >= 80:
         label = "verified"
@@ -69,7 +70,7 @@ def score_dataset(
     return {
         "score": final_score,
         "label": label,
-        "passed": final_score >= 60,
+        "passed": bool(final_score >= 60),
         "dimensions": dimensions,
         "recommendations": recommendations,
     }

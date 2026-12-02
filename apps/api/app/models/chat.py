@@ -6,9 +6,10 @@ holds history and replays it each turn).
 import uuid
 from datetime import datetime
 
-from app.db.session import Base
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Text
 from sqlalchemy.dialects.postgresql import UUID
+
+from app.db.session import Base
 
 
 class ChatLog(Base):

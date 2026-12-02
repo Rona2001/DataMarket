@@ -10,13 +10,14 @@ analysed in memory and never stored.
 """
 import re
 
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
+from sqlalchemy.orm import Session
+
 from app.core import brevo
 from app.core.config import settings
 from app.db.session import get_db
 from app.schemas.report import QualityReportCreated, QualityReportPublic
 from app.services import report_service
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
-from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/reports", tags=["Quality Report"])
 

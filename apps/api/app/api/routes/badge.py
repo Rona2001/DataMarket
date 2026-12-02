@@ -8,11 +8,12 @@ can never make a stale trust claim.
 
   GET /badge/{dataset_id}.svg
 """
-from app.db.session import get_db
-from app.models.dataset import Dataset, DatasetStatus
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.models.dataset import Dataset, DatasetStatus
 
 router = APIRouter(tags=["Badge"])
 

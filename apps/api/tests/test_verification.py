@@ -1,5 +1,6 @@
 """Tests for PII detection and quality scoring."""
 import pandas as pd
+
 from app.verification.pii_detector import scan_for_pii
 from app.verification.quality_scorer import score_dataset
 
@@ -105,8 +106,10 @@ class TestQualityScorer:
         df = pd.DataFrame([row] * 50)
         pii = {"pii_detected": False, "risk_level": "none", "flagged_columns": []}
         result = score_dataset(df, pii)
-        consistency_score = result["dimensions"]["consistency"]["score"]
-        assert consistency_score < 70
+        consistency = result["dimensions"]["consistency"]
+        # 49/50 rows duplicated: the duplicate penalty hits its 30-point cap.
+        assert consistency["details"]["duplicate_pct"] > 90
+        assert consistency["score"] <= 70
 
     def test_high_pii_risk_reduces_gdpr_score(self):
         df = self._make_clean_df(200)
