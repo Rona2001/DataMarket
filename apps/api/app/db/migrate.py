@@ -30,6 +30,7 @@ from alembic.migration import MigrationContext
 from sqlalchemy import Connection, Engine, inspect, text
 
 import app.models  # noqa: F401  (registers every table on Base.metadata)
+from app.db.external_tables import include_object
 from app.db.session import Base
 from app.db.session import engine as default_engine
 
@@ -58,7 +59,9 @@ def alembic_config(connection: Connection | None = None) -> Config:
 
 def schema_diff(connection: Connection) -> list[Any]:
     """Alembic's model-vs-database diff, flattened to (op, ...) tuples."""
-    ctx = MigrationContext.configure(connection, opts={"compare_type": True})
+    ctx = MigrationContext.configure(
+        connection, opts={"compare_type": True, "include_object": include_object}
+    )
     flat: list[Any] = []
     for item in compare_metadata(ctx, Base.metadata):
         flat.extend(item if isinstance(item, list) else [item])
