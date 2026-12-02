@@ -72,6 +72,8 @@ cd apps/api && .venv/bin/alembic revision --autogenerate -m "describe the change
 
 `tests/test_migrations.py` fails if a model changes without a migration.
 
+Some production tables belong to other systems (for example `waitlist`, filled by the landing page). They are listed in `apps/api/app/db/external_tables.py` so autogenerate never proposes dropping them. Add any such table there before generating a migration.
+
 ### Tests
 
 ```bash

@@ -5,10 +5,13 @@ and the guarantee that the models and the migrations describe the same schema.
 Runs on its own scratch database so it can drop and rebuild the schema freely.
 """
 import pytest
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 
-from app.db.migrate import BASELINE_REVISION, run_migrations, schema_diff
+from app.db.migrate import BASELINE_REVISION, alembic_config, run_migrations, schema_diff
 from app.db.session import Base, check_database_target
 from tests.conftest import TEST_DB_URL
 
@@ -69,6 +72,47 @@ def test_pre_alembic_database_with_empty_version_table_is_adopted(empty_db):
         conn.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"))
     run_migrations(empty_db)
     assert _version(empty_db) == BASELINE_REVISION
+
+
+def _create_waitlist(engine):
+    """The production-only landing-page table, as it exists in production."""
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE waitlist (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), email TEXT NOT NULL, "
+            "lang TEXT DEFAULT 'fr', role TEXT, created_at TIMESTAMPTZ DEFAULT now())"
+        ))
+        conn.execute(text("CREATE UNIQUE INDEX ix_waitlist_email ON waitlist (email)"))
+
+
+def test_external_table_would_be_dropped_without_the_filter(empty_db):
+    """Guards the guard: proves the scenario is real, so the next test means something."""
+    run_migrations(empty_db)
+    _create_waitlist(empty_db)
+    with empty_db.connect() as conn:
+        raw = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+    assert any(op[0] == "remove_table" and op[1].name == "waitlist" for op in raw if isinstance(op, tuple))
+
+
+def test_external_table_is_ignored_by_drift_check_and_autogenerate(empty_db):
+    run_migrations(empty_db)
+    _create_waitlist(empty_db)
+    with empty_db.connect() as conn:
+        assert schema_diff(conn) == []
+    # `alembic check` runs env.py exactly like `alembic revision --autogenerate`,
+    # and raises if autogenerate would produce any operation (such as DROP TABLE waitlist).
+    with empty_db.begin() as conn:
+        command.check(alembic_config(conn))
+
+
+def test_production_state_with_external_table_is_adopted_cleanly(empty_db, caplog):
+    Base.metadata.create_all(bind=empty_db)
+    _create_waitlist(empty_db)
+    with empty_db.begin() as conn:
+        conn.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"))
+    run_migrations(empty_db)
+    assert _version(empty_db) == BASELINE_REVISION
+    assert "waitlist" not in caplog.text  # no drift warning for an external table
+    assert "waitlist" in inspect(empty_db).get_table_names()  # and it is untouched
 
 
 def test_rerun_is_a_no_op(empty_db):
