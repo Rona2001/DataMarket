@@ -7,6 +7,7 @@ phone numbers, and column-name keywords matched inside unrelated words.
 """
 import pandas as pd
 import pytest
+
 from app.verification.pii_detector import scan_for_pii
 
 
