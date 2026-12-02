@@ -64,16 +64,18 @@ os.environ.update({
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from app.db.migrate import run_migrations  # noqa: E402
 from app.db.session import Base, SessionLocal, engine  # noqa: E402
 from main import app  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
 def _schema():
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+    """Build the schema through the real migrations, exactly as production does."""
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    run_migrations(engine)
     yield
-    Base.metadata.drop_all(bind=engine)
     engine.dispose()
 
 

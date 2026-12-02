@@ -23,7 +23,7 @@ See [docs/step0-audit.md](docs/step0-audit.md) for the audit, target architectur
 
 - [x] PR 0: monorepo layout, lint, secret scan, CI per app
 - [x] PR 1: green test suite on Postgres, storage interface
-- [ ] PR 2: Alembic baseline, separate dev database
+- [x] PR 2: Alembic baseline, migrations at startup, separate dev database
 - [ ] PR 3: one-command Docker Compose
 - [ ] Module 1: agentic chat with data + evals
 - [ ] Module 2: multilingual dataset-card extraction (prompting vs LoRA)
@@ -35,12 +35,24 @@ See [docs/step0-audit.md](docs/step0-audit.md) for the audit, target architectur
 # API
 cd apps/api && python -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp .env.example .env   # fill in values
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python scripts/dev_db.py   # local Postgres; paste the printed DATABASE_URL into .env
 .venv/bin/uvicorn main:app --reload --port 8000
 
 # Web
 cd apps/web && npm install
 NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev
 ```
+
+### Database migrations
+
+The schema is managed by Alembic (`apps/api/alembic/versions`) and migrated at app startup under a Postgres advisory lock (`app/db/migrate.py`). After changing a model:
+
+```bash
+cd apps/api && .venv/bin/alembic revision --autogenerate -m "describe the change"
+```
+
+`tests/test_migrations.py` fails if a model changes without a migration.
 
 ### Tests
 
