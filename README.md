@@ -24,20 +24,38 @@ See [docs/step0-audit.md](docs/step0-audit.md) for the audit, target architectur
 - [x] PR 0: monorepo layout, lint, secret scan, CI per app
 - [x] PR 1: green test suite on Postgres, storage interface
 - [x] PR 2: Alembic baseline, migrations at startup, separate dev database
-- [ ] PR 3: one-command Docker Compose
+- [x] PR 3: one-command Docker Compose (smoke-tested in CI)
 - [ ] Module 1: agentic chat with data + evals
 - [ ] Module 2: multilingual dataset-card extraction (prompting vs LoRA)
 - [ ] Module 3: MCP server
 
 ## Run locally
 
+### One command (Docker)
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:3000 (web) and http://localhost:8000/docs (API). Postgres 16 with pgvector, the API and the web app start, migrations run, and demo data is seeded through the real upload and verification flow:
+
+| Account | Password |
+|---|---|
+| `seller@datrust.local` | `Seller1234!` |
+| `buyer@datrust.local` | `Buyer1234!` |
+| `admin@datrust.local` | `Admin1234!` |
+
+It needs no configuration. To enable the LLM features, put `GROQ_API_KEY=...` (or `MISTRAL_API_KEY` with `CHAT_PROVIDER=mistral`) in a root `.env`. CI runs this exact flow from a fresh clone on every PR.
+
+### Without Docker
+
 ```bash
 # API
-cd apps/api && python -m venv .venv && .venv/bin/pip install -r requirements.txt
+cd apps/api && python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 cp .env.example .env   # fill in values
-.venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python scripts/dev_db.py   # local Postgres; paste the printed DATABASE_URL into .env
 .venv/bin/uvicorn main:app --reload --port 8000
+.venv/bin/python scripts/seed.py --demo   # in another terminal
 
 # Web
 cd apps/web && npm install
@@ -63,7 +81,6 @@ cd apps/api && .venv/bin/pip install -r requirements-dev.txt
 
 Tests run on a real Postgres 16. Locally, an embedded server (`pgserver`, bundled with pgvector) starts on its own, so you don't need Docker. In CI, a Postgres service container is used via `TEST_DATABASE_URL`. The suite refuses any database whose name lacks `test`, uses local file storage, and blanks every outbound API key.
 
-A one-command Docker Compose setup lands in PR 3.
 
 ## Data policy
 
