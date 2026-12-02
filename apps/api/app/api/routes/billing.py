@@ -12,12 +12,13 @@ Stripe webhooks for subscriptions arrive on the shared /webhooks/stripe endpoint
 """
 from datetime import datetime
 
-from app.core.security import get_current_user
-from app.db.session import get_db
-from app.services import billing_service
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+
+from app.core.security import get_current_user
+from app.db.session import get_db
+from app.services import billing_service
 
 router = APIRouter(prefix="/billing", tags=["Billing"])
 

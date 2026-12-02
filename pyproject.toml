@@ -13,6 +13,9 @@ ignore = [
   "B008",   # FastAPI's Depends() in defaults is idiomatic
 ]
 
+[tool.ruff.lint.isort]
+known-first-party = ["app", "main", "tests"]
+
 [tool.ruff.lint.per-file-ignores]
 "apps/api/tests/**" = ["B011"]
 # Legacy marketplace code: keep these until the files are touched for real work.

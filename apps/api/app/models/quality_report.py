@@ -9,8 +9,9 @@ import enum
 import uuid
 from datetime import datetime
 
-from app.db.session import Base
 from sqlalchemy import JSON, Column, DateTime, Enum, Float, Integer, String
+
+from app.db.session import Base
 
 
 class ReportStatus(str, enum.Enum):

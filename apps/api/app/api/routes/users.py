@@ -1,13 +1,14 @@
 from uuid import UUID
 
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
 from app.core import storage
 from app.core.config import settings
 from app.core.security import get_current_user, verify_password
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.user import DeleteAccountRequest, UserMe, UserPublic, UserUpdate
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/users", tags=["Users"])
 

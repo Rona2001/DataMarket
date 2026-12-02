@@ -9,9 +9,10 @@ seller's Stripe Connect account id, which is a different object.
 import uuid
 from datetime import datetime
 
-from app.db.session import Base
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
+
+from app.db.session import Base
 
 
 class Subscription(Base):

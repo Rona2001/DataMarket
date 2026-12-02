@@ -1,13 +1,14 @@
 from datetime import datetime, timedelta
 
+from fastapi import HTTPException, status
+from jose import jwt
+from sqlalchemy.orm import Session
+
 from app.core.brevo import send_email
 from app.core.config import settings
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.models.user import User
 from app.schemas.user import UserRegister
-from fastapi import HTTPException, status
-from jose import jwt
-from sqlalchemy.orm import Session
 
 RESET_TOKEN_EXPIRE_MINUTES = 30
 

@@ -11,13 +11,14 @@ dataset detail page stay in sync.
 """
 from datetime import datetime
 
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
 from app.models.dataset import Dataset
 from app.models.purchase import Purchase, PurchaseStatus
 from app.models.review import Review
 from app.models.user import User
 from app.schemas.review import ReviewCreate
-from fastapi import HTTPException
-from sqlalchemy.orm import Session
 
 
 def _first_name(full_name: str | None) -> str:

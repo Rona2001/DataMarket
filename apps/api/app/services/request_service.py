@@ -10,11 +10,12 @@ structured 'I have this'. Aggregate answers form the internal demand map.
 """
 from datetime import datetime
 
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
 from app.models.dataset_request import DatasetRequest, RequestResponse, RequestStatus
 from app.models.user import User
 from app.schemas.request import RequestCreate, RequestResponseCreate, RequestUpdate
-from fastapi import HTTPException
-from sqlalchemy.orm import Session
 
 # ── Human labels for the normalised title ──────────────────────────────────────
 

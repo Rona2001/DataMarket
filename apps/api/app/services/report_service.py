@@ -12,12 +12,13 @@ Trust guarantees baked in:
 import secrets
 from datetime import datetime, timedelta
 
+from fastapi import HTTPException, UploadFile
+from sqlalchemy.orm import Session
+
 from app.core.config import settings
 from app.models.quality_report import QualityReport, ReportStatus
 from app.utils.file_utils import compute_checksum, validate_extension
 from app.verification.pipeline import analyze_bytes
-from fastapi import HTTPException, UploadFile
-from sqlalchemy.orm import Session
 
 
 def _check_rate_limits(db: Session, email: str, ip: str | None) -> None:

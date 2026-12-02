@@ -1,8 +1,9 @@
 from datetime import datetime
 from uuid import UUID
 
-from app.models.dataset_request import RequestStatus
 from pydantic import BaseModel, field_validator
+
+from app.models.dataset_request import RequestStatus
 
 # ── Allowed survey values (kept in sync with the frontend survey) ──────────────
 

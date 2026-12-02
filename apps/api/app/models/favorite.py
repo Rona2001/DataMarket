@@ -1,9 +1,10 @@
 import uuid
 from datetime import datetime
 
-from app.db.session import Base
 from sqlalchemy import Column, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
+
+from app.db.session import Base
 
 
 class Favorite(Base):

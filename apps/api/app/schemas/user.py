@@ -1,9 +1,10 @@
 from datetime import datetime
 from uuid import UUID
 
+from pydantic import BaseModel, EmailStr, field_validator
+
 from app.models.user import UserRole
 from app.schemas.dataset import DatasetPublic
-from pydantic import BaseModel, EmailStr, field_validator
 
 # ── Registration ──────────────────────────────────────────────────────────────
 

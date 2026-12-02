@@ -11,9 +11,10 @@ the plumbing already accepts any language.
 """
 import logging
 
+from sqlalchemy.orm import Session
+
 from app.core import brevo
 from app.core.config import settings
-from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 

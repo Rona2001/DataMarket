@@ -8,6 +8,9 @@ per ALERT_THROTTLE_HOURS to protect sender reputation.
 import logging
 from datetime import datetime, timedelta
 
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
 from app.core import brevo
 from app.core.config import settings
 from app.db.session import SessionLocal
@@ -15,8 +18,6 @@ from app.models.alert import AlertLog, CategoryFollow
 from app.models.dataset import Dataset
 from app.models.dataset_request import DatasetRequest
 from app.models.user import User, UserRole
-from fastapi import HTTPException
-from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 

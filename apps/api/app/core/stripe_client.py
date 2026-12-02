@@ -10,6 +10,7 @@ Escrow model on DataMarket:
 Requires Stripe Connect (Express accounts) so sellers can receive payouts.
 """
 import stripe
+
 from app.core.config import settings
 
 stripe.api_key = settings.STRIPE_SECRET_KEY
