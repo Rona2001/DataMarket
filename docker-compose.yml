@@ -1,0 +1,84 @@
+# Datrust local stack: one command from a fresh clone.
+#
+#   docker compose up --build        -> web on :3000, API on :8000, demo data seeded
+#
+# Works with zero configuration. Optional keys (LLM, Stripe test) go in a root
+# .env file, which Compose reads for the ${...} values below. The API's own
+# apps/api/.env is never used here: it is excluded from the image.
+
+name: datrust
+
+x-api-env: &api-env
+  APP_ENV: development
+  DATABASE_URL: postgresql://postgres:postgres@db:5432/datrust_dev
+  SECRET_KEY: dev-only-secret-key-not-for-production-0123456789
+  STORAGE_BACKEND: local
+  LOCAL_STORAGE_DIR: /data/storage
+  PUBLIC_API_URL: http://localhost:8000
+  FRONTEND_URL: http://localhost:3000
+  ALLOWED_ORIGINS: http://localhost:3000
+  # Optional integrations: unset means the feature degrades gracefully.
+  CHAT_PROVIDER: ${CHAT_PROVIDER:-groq}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-sk_test_not_configured}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_not_configured}
+  BREVO_API_KEY: ""
+
+services:
+  db:
+    # Postgres 16 like production, plus pgvector for Module 1 retrieval.
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: datrust_dev
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d datrust_dev"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./apps/api
+    environment: *api-env
+    ports:
+      - "8000:8000"
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # One-shot: demo users and datasets, through the real upload + verification flow.
+  seed:
+    build: ./apps/api
+    command: ["python", "scripts/seed.py", "--demo"]
+    environment:
+      <<: *api-env
+      API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    build:
+      context: ./apps/web
+      args:
+        # The browser calls the API, so this is the host-side address.
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+        NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:-}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  storage:

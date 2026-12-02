@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Self-contained server for the Docker image; Vercel builds are unaffected.
+  output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   typescript: {
     // Type errors are checked locally — don't block Vercel deploys
     ignoreBuildErrors: true,
