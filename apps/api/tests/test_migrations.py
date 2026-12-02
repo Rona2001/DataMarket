@@ -61,6 +61,16 @@ def test_pre_alembic_database_is_adopted(empty_db):
     assert _version(empty_db) == BASELINE_REVISION
 
 
+def test_pre_alembic_database_with_empty_version_table_is_adopted(empty_db):
+    """Production state: create_all tables plus an EMPTY alembic_version table, left by
+    running `alembic upgrade head` on every boot while no migration existed."""
+    Base.metadata.create_all(bind=empty_db)
+    with empty_db.begin() as conn:
+        conn.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)"))
+    run_migrations(empty_db)
+    assert _version(empty_db) == BASELINE_REVISION
+
+
 def test_rerun_is_a_no_op(empty_db):
     run_migrations(empty_db)
     run_migrations(empty_db)

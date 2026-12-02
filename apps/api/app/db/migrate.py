@@ -8,7 +8,8 @@ migrate concurrently. Postgres DDL is transactional: a failed migration rolls
 back completely.
 
 Adoption: databases created before Alembic (by Base.metadata.create_all) have
-tables but no alembic_version. For those, we
+tables but no recorded revision (no alembic_version table, or an empty one).
+For those, we
   1. create any missing tables (exactly what create_all did on every boot),
   2. diff the live schema against the models,
   3. stamp the baseline revision if no model column is missing,
@@ -82,7 +83,11 @@ def run_migrations(engine: Engine | None = None) -> None:
         with engine.begin() as connection:
             connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _LOCK_KEY})
             tables = set(inspect(connection).get_table_names())
-            if "alembic_version" not in tables and "users" in tables:
+            # No revision recorded: the alembic_version table is missing, OR it exists but is
+            # empty (production ran `alembic upgrade head` with no migrations for months, which
+            # creates the table and stamps nothing).
+            current = MigrationContext.configure(connection).get_current_revision()
+            if current is None and "users" in tables:
                 _adopt(connection)
             command.upgrade(alembic_config(connection), "head")
     except SchemaDriftError:
