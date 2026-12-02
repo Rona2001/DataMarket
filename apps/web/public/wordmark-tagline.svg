@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 140" width="480" height="140">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&amp;family=DM+Sans:wght@300&amp;display=swap');
+      .bg { fill: #1b1d21; }
+      .da { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 80px; fill: #fefefe; letter-spacing: 3px; }
+      .sl { font-family: 'Rajdhani', sans-serif; font-weight: 500; font-size: 80px; fill: #f0a026; }
+      .tr { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 80px; fill: #672afa; letter-spacing: 3px; }
+      .tag { font-family: 'DM Sans', sans-serif; font-weight: 300; font-size: 13px; fill: #a5a2a6; letter-spacing: 3.5px; }
+    </style>
+  </defs>
+  <rect width="480" height="140" rx="12" class="bg"/>
+  <text y="88" x="28" class="da">DA</text>
+  <text y="88" x="136" class="sl">/</text>
+  <text y="88" x="168" class="tr">TRUST</text>
+  <text y="118" x="30" class="tag">SECURE DATA MARKETPLACE · RGPD</text>
+</svg>

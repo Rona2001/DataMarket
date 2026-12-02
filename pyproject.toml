@@ -1,0 +1,39 @@
+# Workspace-level tool config. Each Python app keeps its own dependencies.
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = ["apps/web", "**/.venv"]
+
+[tool.ruff.lint]
+# Correctness-focused set. Style rules are added progressively, not in one churn PR.
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]
+ignore = [
+  "E501",   # long lines: handled by the formatter where it can
+  "B008",   # FastAPI's Depends() in defaults is idiomatic
+]
+
+[tool.ruff.lint.per-file-ignores]
+"apps/api/tests/**" = ["B011"]
+# Legacy marketplace code: keep these until the files are touched for real work.
+#   E712: `== True` inside SQLAlchemy filters is intentional
+#   UP042: StrEnum changes str() output of persisted enums
+#   B904: raise-from inside except, fixed opportunistically
+"apps/api/**" = ["E712", "UP042", "B904"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
+# Legacy marketplace code is type-checked loosely; new services (agent, query engine) run strict.
+check_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = ["agent.*", "query_engine.*", "ingest.*"]
+# `strict` is global-only in mypy, so the strict flags are listed per module.
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_any_generics = true
+check_untyped_defs = true
+warn_return_any = true
+no_implicit_reexport = true

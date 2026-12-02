@@ -1,32 +1,60 @@
-name: DataMarket CI/CD
+name: CI
 
 on:
   push:
-    branches: [main, develop]
-  pull_request:
     branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  # ── Run tests ────────────────────────────────────────────────────────────────
-  test:
-    name: Tests
+  # ── Secrets scan (whole history on PRs) ───────────────────────────────────
+  secrets:
+    name: Secret scan
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+  # ── Python lint + types ───────────────────────────────────────────────────
+  lint:
+    name: Lint (ruff) + types (mypy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uvx ruff check .
+      - name: mypy (legacy API, report only until its models move to typed Mapped[])
+        continue-on-error: true
+        working-directory: apps/api
+        env:
+          MYPYPATH: .
+        run: >
+          uvx --with sqlalchemy==2.0.30 --with pydantic==2.7.1 --with pydantic-settings==2.2.1
+          --with fastapi==0.111.0 mypy -p app --config-file ../../pyproject.toml --explicit-package-bases
+
+  # ── API tests ─────────────────────────────────────────────────────────────
+  api-tests:
+    name: API tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-
-      - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
-          python -m spacy download fr_core_news_sm
-
-      - name: Run tests
+          cache-dependency-path: apps/api/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: pytest
         env:
           SECRET_KEY: test-secret-key-for-ci-only-32-chars
           DATABASE_URL: sqlite:///./test.db
@@ -34,42 +62,24 @@ jobs:
           SUPABASE_SERVICE_KEY: test-key
           STRIPE_SECRET_KEY: sk_test_dummy
           STRIPE_WEBHOOK_SECRET: whsec_dummy
-        run: |
-          pytest tests/ -v --tb=short
+        run: pytest tests/ -q --tb=short
 
-  # ── Build & push Docker image ────────────────────────────────────────────────
-  build:
-    name: Build Docker Image
+  # ── Web build ─────────────────────────────────────────────────────────────
+  web:
+    name: Web build
     runs-on: ubuntu-latest
-    needs: test
-    if: github.ref == 'refs/heads/main'
-
+    defaults:
+      run:
+        working-directory: apps/web
     steps:
       - uses: actions/checkout@v4
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+      - uses: actions/setup-node@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push image
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: true
-          tags: ghcr.io/${{ github.repository }}/api:latest
-
-  # ── Deploy to Render / Railway ───────────────────────────────────────────────
-  deploy:
-    name: Deploy
-    runs-on: ubuntu-latest
-    needs: build
-    if: github.ref == 'refs/heads/main'
-
-    steps:
-      - name: Trigger Render deploy
-        # Replace RENDER_DEPLOY_HOOK_URL with your Render service deploy hook
-        run: |
-          curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - name: tsc (report only, pre-existing errors)
+        continue-on-error: true
+        run: npx tsc --noEmit
+      - run: npm run build

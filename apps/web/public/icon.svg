@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&amp;display=swap');
+      .bg { fill: #1b1d21; }
+      .d  { font-family: 'Rajdhani', sans-serif; font-weight: 700; font-size: 100px; fill: #f0a026; letter-spacing: 2px; }
+      .sl { font-family: 'Rajdhani', sans-serif; font-weight: 500; font-size: 100px; fill: #fefefe; }
+    </style>
+  </defs>
+  <rect width="200" height="200" rx="44" class="bg"/>
+  <text y="142" x="18" class="d">D</text>
+  <text y="142" x="104" class="sl">/</text>
+</svg>
