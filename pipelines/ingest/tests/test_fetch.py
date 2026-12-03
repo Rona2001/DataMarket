@@ -53,3 +53,16 @@ def test_http_error_is_a_fetch_error(tmp_path: Path, sdmx_source: Source, make_c
     client, _ = make_client()
     with pytest.raises(FetchError, match="download failed"):
         fetch(source, tmp_path / "raw", Lockfile(tmp_path / "lock.json"), client=client)
+
+
+def test_redownload_matching_the_pin_does_not_touch_the_lock(
+    tmp_path: Path, sdmx_source: Source, make_client: ClientFactory
+) -> None:
+    lock = Lockfile(tmp_path / "lock.json")
+    client, calls = make_client()
+    first = fetch(sdmx_source, tmp_path / "raw", lock, client=client)
+    entry = lock.entries["sdmx"]
+    first.path.unlink()  # cache lost (fresh clone), publisher unchanged
+    again = fetch(sdmx_source, tmp_path / "raw", lock, client=client)
+    assert not again.from_cache and len(calls) == 2
+    assert lock.entries["sdmx"] is entry  # same pin, same fetched_at

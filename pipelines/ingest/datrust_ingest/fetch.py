@@ -7,6 +7,10 @@ re-run is offline and byte-identical. When a publisher revises its data the
 fresh download no longer matches: the run stops with LockMismatch rather than
 silently changing every downstream number (profiles, cards, eval answers).
 Re-pinning is an explicit choice: --update-lock.
+
+With a mirror (see snapshot.py), a changed or unreachable publisher falls back
+to the pinned copy in the published snapshot, so a fresh clone still
+reproduces the exact data. prefer="snapshot" skips publishers entirely (CI).
 """
 from __future__ import annotations
 
@@ -15,6 +19,7 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal, Protocol
 
 import httpx
 
@@ -31,6 +36,14 @@ class FetchError(RuntimeError):
     """The source could not be downloaded."""
 
 
+class SnapshotError(RuntimeError):
+    """The mirror archive is missing, corrupt or does not hold the pinned file."""
+
+
+class MirrorLike(Protocol):
+    def get(self, source_id: str, sha256: str) -> bytes: ...
+
+
 @dataclass(frozen=True)
 class LockEntry:
     url: str
@@ -44,6 +57,7 @@ class Fetched:
     path: Path
     sha256: str
     from_cache: bool
+    from_mirror: bool = False
 
 
 class Lockfile:
@@ -71,31 +85,59 @@ def fetch(
     update_lock: bool = False,
     offline: bool = False,
     client: httpx.Client | None = None,
+    mirror: MirrorLike | None = None,
+    prefer: Literal["publisher", "snapshot"] = "publisher",
 ) -> Fetched:
     """Return the pinned raw file for `source`, downloading it only when needed."""
     pinned = lock.entries.get(source.id)
+    if pinned and pinned.url != source.url:
+        pinned = None  # the manifest URL changed: the old pin no longer applies
     source_dir = raw_dir / source.id
-    if pinned and pinned.url == source.url and not update_lock:
+    if pinned and not update_lock:
         cached = source_dir / pinned.sha256
         if cached.is_file() and sha256_of(cached.read_bytes()) == pinned.sha256:
             return Fetched(cached, pinned.sha256, from_cache=True)
     if offline:
         raise FetchError(f"{source.id}: not in the local cache and --offline is set")
 
-    data = _download(source.url, client)
+    if prefer == "snapshot" and not update_lock:
+        if pinned is None or mirror is None:
+            raise FetchError(f"{source.id}: snapshot mode needs a pinned entry and a snapshot.json")
+        return _store(source_dir, mirror.get(source.id, pinned.sha256), pinned.sha256, from_mirror=True)
+
+    try:
+        data = _download(source.url, client)
+    except FetchError:
+        if pinned and mirror and not update_lock:
+            return _store(source_dir, mirror.get(source.id, pinned.sha256), pinned.sha256, from_mirror=True)
+        raise
     digest = sha256_of(data)
-    if pinned and pinned.url == source.url and digest != pinned.sha256 and not update_lock:
+    if pinned and digest != pinned.sha256 and not update_lock:
+        if mirror is not None:
+            try:
+                return _store(source_dir, mirror.get(source.id, pinned.sha256), pinned.sha256, from_mirror=True)
+            except SnapshotError as exc:
+                raise LockMismatch(f"{source.id}: publisher data changed and the snapshot cannot serve the pin ({exc})") from exc
         raise LockMismatch(
             f"{source.id}: publisher data changed (pinned {pinned.sha256[:12]}, got {digest[:12]}). "
             "Review, then re-pin with --update-lock."
         )
+    fetched = _store(source_dir, data, digest, from_mirror=False)
+    if not pinned or pinned.sha256 != digest:
+        # New pin (first fetch, URL change or --update-lock with new bytes). A download that
+        # matches the existing pin leaves the entry untouched: fetched_at dates the snapshot
+        # and drives timeliness, so it must not move just because a cache was rebuilt.
+        lock.entries[source.id] = LockEntry(
+            url=source.url, sha256=digest, bytes=len(data), fetched_at=datetime.now(UTC).isoformat(timespec="seconds")
+        )
+    return fetched
+
+
+def _store(source_dir: Path, data: bytes, digest: str, *, from_mirror: bool) -> Fetched:
     source_dir.mkdir(parents=True, exist_ok=True)
     path = source_dir / digest
     path.write_bytes(data)
-    lock.entries[source.id] = LockEntry(
-        url=source.url, sha256=digest, bytes=len(data), fetched_at=datetime.now(UTC).isoformat(timespec="seconds")
-    )
-    return Fetched(path, digest, from_cache=False)
+    return Fetched(path, digest, from_cache=False, from_mirror=from_mirror)
 
 
 def _download(url: str, client: httpx.Client | None) -> bytes:
