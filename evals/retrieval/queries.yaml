@@ -1,0 +1,71 @@
+# Labelled queries for retrieval evaluation (dataset and column level).
+#
+# Written by a single annotator, so this measures recall of search, not
+# agreement between annotators. Tags let us read results by difficulty:
+#   en / fr        query language
+#   cross          query language differs from the dataset's documentation language
+#   paraphrase     no title words: the query has to match by meaning
+#   codebook       the answer depends on a coded value described in a column's docs
+#   lookalike      several datasets share a structure (the 4 Eurostat series)
+#
+# `datasets`: every dataset that answers the query (usually one).
+# `columns`:  "dataset_id.column" chunks that a reader would need, when meaningful.
+
+queries:
+  # ── Eurostat unemployment ─────────────────────────────────────────────────
+  - {id: q01, query: "monthly unemployment rate in Spain", tags: [en], datasets: [eurostat_unemployment_monthly], columns: [eurostat_unemployment_monthly.value]}
+  - {id: q02, query: "taux de chômage mensuel par pays européen", tags: [fr, cross], datasets: [eurostat_unemployment_monthly]}
+  - {id: q03, query: "how many people are out of work in the euro area", tags: [en, paraphrase], datasets: [eurostat_unemployment_monthly]}
+  - {id: q04, query: "jobless rate seasonally adjusted", tags: [en, paraphrase], datasets: [eurostat_unemployment_monthly]}
+
+  # ── Eurostat GDP ──────────────────────────────────────────────────────────
+  - {id: q05, query: "GDP of EU countries in million euro", tags: [en], datasets: [eurostat_gdp_annual], columns: [eurostat_gdp_annual.value]}
+  - {id: q06, query: "produit intérieur brut annuel des pays de l'UE", tags: [fr, cross], datasets: [eurostat_gdp_annual]}
+  - {id: q07, query: "size of the economy of each European country per year", tags: [en, paraphrase], datasets: [eurostat_gdp_annual]}
+  - {id: q08, query: "which GDP values are provisional or estimated", tags: [en, codebook, lookalike], datasets: [eurostat_gdp_annual], columns: [eurostat_gdp_annual.flag]}
+
+  # ── Eurostat tourism ──────────────────────────────────────────────────────
+  - {id: q09, query: "nights spent by foreign tourists in hotels", tags: [en], datasets: [eurostat_tourism_nights_monthly], columns: [eurostat_tourism_nights_monthly.value]}
+  - {id: q10, query: "nuitées des touristes étrangers dans les hôtels et campings", tags: [fr, cross], datasets: [eurostat_tourism_nights_monthly]}
+  - {id: q11, query: "how hard did COVID hit tourism in Europe", tags: [en, paraphrase], datasets: [eurostat_tourism_nights_monthly]}
+  - {id: q12, query: "international visitors staying in campsites by month", tags: [en, paraphrase], datasets: [eurostat_tourism_nights_monthly]}
+
+  # ── Eurostat inflation ────────────────────────────────────────────────────
+  - {id: q13, query: "HICP annual rate of change", tags: [en], datasets: [eurostat_inflation_monthly], columns: [eurostat_inflation_monthly.value]}
+  - {id: q14, query: "inflation des prix à la consommation en 2022", tags: [fr, cross], datasets: [eurostat_inflation_monthly]}
+  - {id: q15, query: "how fast were consumer prices rising during the energy crisis", tags: [en, paraphrase], datasets: [eurostat_inflation_monthly]}
+  - {id: q16, query: "cost of living increase per country", tags: [en, paraphrase], datasets: [eurostat_inflation_monthly]}
+
+  # ── World Bank life expectancy ────────────────────────────────────────────
+  - {id: q17, query: "life expectancy at birth by country", tags: [en], datasets: [worldbank_life_expectancy], columns: [worldbank_life_expectancy.value]}
+  - {id: q18, query: "espérance de vie à la naissance au Japon", tags: [fr, cross], datasets: [worldbank_life_expectancy]}
+  - {id: q19, query: "how long do people live in different countries", tags: [en, paraphrase], datasets: [worldbank_life_expectancy]}
+  - {id: q20, query: "is High income a country or a group of countries", tags: [en, codebook], datasets: [worldbank_life_expectancy], columns: [worldbank_life_expectancy.iso3]}
+
+  # ── ODRE regional energy ──────────────────────────────────────────────────
+  - {id: q21, query: "consommation d'électricité par région", tags: [fr], datasets: [odre_regional_energy], columns: [odre_regional_energy.consommation_brute_electricite_rte]}
+  - {id: q22, query: "electricity consumption of French regions", tags: [en, cross], datasets: [odre_regional_energy], columns: [odre_regional_energy.consommation_brute_electricite_rte]}
+  - {id: q23, query: "gas demand in the Hauts-de-France region", tags: [en, cross], datasets: [odre_regional_energy], columns: [odre_regional_energy.consommation_brute_gaz_totale_gwh_pcs_0degc]}
+  - {id: q24, query: "les chiffres d'énergie sont-ils définitifs ou provisoires", tags: [fr, codebook], datasets: [odre_regional_energy], columns: [odre_regional_energy.statut_rte, odre_regional_energy.statut_natran, odre_regional_energy.statut_terega]}
+  - {id: q25, query: "total energy use in GWh per region and year", tags: [en, cross], datasets: [odre_regional_energy], columns: [odre_regional_energy.consommation_brute_totale_gwh]}
+
+  # ── SNCF stations ─────────────────────────────────────────────────────────
+  - {id: q26, query: "liste des gares SNCF", tags: [fr], datasets: [sncf_stations]}
+  - {id: q27, query: "train stations in France with their location", tags: [en, cross], datasets: [sncf_stations], columns: [sncf_stations.position_geographique]}
+  - {id: q28, query: "busiest railway stations by passenger traffic category", tags: [en, cross, codebook], datasets: [sncf_stations], columns: [sncf_stations.segment_drg]}
+  - {id: q29, query: "code UIC d'une gare", tags: [fr], datasets: [sncf_stations], columns: [sncf_stations.codes_uic]}
+
+  # ── ONISR road accidents ──────────────────────────────────────────────────
+  - {id: q30, query: "accidents de la route en France en 2023", tags: [fr], datasets: [onisr_road_accidents_2023]}
+  - {id: q31, query: "road traffic injuries in France", tags: [en, cross], datasets: [onisr_road_accidents_2023]}
+  - {id: q32, query: "accidents la nuit sans éclairage public", tags: [fr, codebook], datasets: [onisr_road_accidents_2023], columns: [onisr_road_accidents_2023.lum]}
+  - {id: q33, query: "crashes in rain or fog", tags: [en, cross, codebook], datasets: [onisr_road_accidents_2023], columns: [onisr_road_accidents_2023.atm]}
+  - {id: q34, query: "head-on collisions between two vehicles", tags: [en, cross, codebook], datasets: [onisr_road_accidents_2023], columns: [onisr_road_accidents_2023.col]}
+  - {id: q35, query: "accidents at roundabouts", tags: [en, cross, codebook], datasets: [onisr_road_accidents_2023], columns: [onisr_road_accidents_2023.int]}
+  - {id: q36, query: "accidents en agglomération ou hors agglomération", tags: [fr, codebook], datasets: [onisr_road_accidents_2023], columns: [onisr_road_accidents_2023.agg]}
+  - {id: q37, query: "number of accidents per département", tags: [en, cross], datasets: [onisr_road_accidents_2023], columns: [onisr_road_accidents_2023.dep]}
+  - {id: q38, query: "at what time of day do accidents happen", tags: [en, cross, paraphrase], datasets: [onisr_road_accidents_2023], columns: [onisr_road_accidents_2023.hrmn]}
+
+  # ── Look-alikes: same Eurostat structure, different measure ───────────────
+  - {id: q39, query: "Eurostat monthly series by country", tags: [en, lookalike], datasets: [eurostat_unemployment_monthly, eurostat_inflation_monthly, eurostat_tourism_nights_monthly]}
+  - {id: q40, query: "country codes used by Eurostat, EL for Greece", tags: [en, lookalike], datasets: [eurostat_unemployment_monthly, eurostat_gdp_annual, eurostat_tourism_nights_monthly, eurostat_inflation_monthly]}
