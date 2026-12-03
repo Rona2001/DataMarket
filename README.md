@@ -100,9 +100,12 @@ Tests run on a real Postgres 16. Locally, an embedded server (`pgserver`, bundle
 
 ```bash
 cd pipelines/ingest && uv sync
-uv run datrust-ingest run            # all sources
-uv run datrust-ingest run --offline  # from the pinned cache only
+uv run datrust-ingest run                    # publishers first, pinned snapshot as fallback
+uv run datrust-ingest run --source snapshot  # snapshot only, never publishers (CI, evals)
+uv run datrust-ingest run --offline          # local cache only
 ```
+
+**Snapshot mirror.** The pinned raw files are published unmodified as a [GitHub Release asset](https://github.com/Rona2001/DataMarket/releases/tag/data-snapshot-2026-12-02) (2.8 MB, with `ATTRIBUTION.md`, since every licence here requires attribution and ODbL its notice). `snapshot.json` records the archive's sha256, and each file is checked against the lock before use. When a publisher has revised its file, or is unreachable, the run reads the pinned copy from the snapshot. Packing is deterministic: the same pins always give the same archive bytes. This was tested for real: **one day after pinning, Eurostat GDP and the SNCF station list had already changed**. A fresh clone fell back to the snapshot for both and rebuilt all 8 cards byte for byte.
 
 **Results** (snapshot of 2026-12-02, 8/8 published):
 
@@ -120,7 +123,7 @@ uv run datrust-ingest run --offline  # from the pinned cache only
 **What validation caught.** On the first run the World Bank source failed: 115 rows had an empty key. They are income-group aggregates ("High income", "Low income"...) with no ISO3 code. The parser now falls back to the World Bank's own code (`XD`, `XM`...) and the card says these rows are aggregates, not countries.
 
 **Trade-offs and limitations.**
-- Pinning by hash favours reproducibility over freshness: Eurostat revises often, so a fresh clone can hit a lock mismatch. Next step: mirror the pinned raw snapshot (object storage) and fall back to it, which CI evals need anyway.
+- Pinning by hash favours reproducibility over freshness. Picking up publisher revisions is a deliberate step: `--update-lock`, then `snapshot pack` and a new release.
 - The quality score measures structure, not truth: a well-formed but wrong value scores 100.
 - Kaggle was left out because its downloads need an account, which breaks clone-and-run.
 

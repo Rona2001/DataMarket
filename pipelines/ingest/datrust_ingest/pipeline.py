@@ -5,12 +5,12 @@ import json
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
 from datrust_ingest.card import build_card
-from datrust_ingest.fetch import Lockfile, fetch
+from datrust_ingest.fetch import Lockfile, MirrorLike, fetch
 from datrust_ingest.manifest import Source
 from datrust_ingest.parse import parse
 from datrust_ingest.profile import profile_dataset
@@ -48,6 +48,7 @@ class Result:
     card: dict[str, Any] | None
     errors: list[str]
     from_cache: bool = False
+    from_mirror: bool = False
 
 
 def run_source(
@@ -58,12 +59,17 @@ def run_source(
     update_lock: bool = False,
     offline: bool = False,
     client: httpx.Client | None = None,
+    mirror: MirrorLike | None = None,
+    prefer: Literal["publisher", "snapshot"] = "publisher",
 ) -> Result:
-    fetched = fetch(source, layout.raw, lock, update_lock=update_lock, offline=offline, client=client)
+    fetched = fetch(
+        source, layout.raw, lock,
+        update_lock=update_lock, offline=offline, client=client, mirror=mirror, prefer=prefer,
+    )
     parsed = parse(source, fetched.path.read_bytes())
     validation = validate(source, parsed)
     if not validation.ok:
-        return Result(source.id, False, None, validation.errors, fetched.from_cache)
+        return Result(source.id, False, None, validation.errors, fetched.from_cache, fetched.from_mirror)
 
     entry = lock.entries[source.id]
     as_of = date.fromisoformat(entry.fetched_at[:10])
@@ -82,7 +88,7 @@ def run_source(
     (layout.cards / f"{source.id}.json").write_text(
         json.dumps(card, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    return Result(source.id, True, card, [], fetched.from_cache)
+    return Result(source.id, True, card, [], fetched.from_cache, fetched.from_mirror)
 
 
 def write_catalog(layout: Layout, results: list[Result], source_ids: list[str]) -> None:
