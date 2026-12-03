@@ -12,7 +12,7 @@ This monorepo is also an AI-engineering portfolio. Every AI feature ships with t
 | `apps/web` | Web app | Next.js 14, TypeScript, Tailwind |
 | `apps/agent` | *(Module 1)* Search/read agent for "chat with data" | LangGraph, async FastAPI, pgvector |
 | `apps/query-engine` | *(Module 1)* Sandboxed aggregate queries | DuckDB, sqlglot |
-| `pipelines/ingest` | *(Module 1)* Public-dataset ingestion, profiling, quality score | pandas, Parquet |
+| `pipelines/ingest` | Public-dataset ingestion: pinned snapshots, validation, profiling, quality score, Parquet + dataset cards | pandas, pydantic, Parquet |
 | `evals/` | *(Module 1)* Eval set and runners | DeepEval |
 | `apps/mcp` | *(Module 3)* MCP server for AI agents | TypeScript MCP SDK |
 | `docs/` | Architecture and decision records | |
@@ -26,6 +26,7 @@ See [docs/step0-audit.md](docs/step0-audit.md) for the audit, target architectur
 - [x] PR 2: Alembic baseline, migrations at startup, separate dev database
 - [x] PR 3: one-command Docker Compose (smoke-tested in CI)
 - [ ] Module 1: agentic chat with data + evals
+  - [x] Ingestion pipeline: 8 public datasets, pinned and profiled
 - [ ] Module 2: multilingual dataset-card extraction (prompting vs LoRA)
 - [ ] Module 3: MCP server
 
@@ -83,6 +84,45 @@ cd apps/api && .venv/bin/pip install -r requirements-dev.txt
 
 Tests run on a real Postgres 16. Locally, an embedded server (`pgserver`, bundled with pgvector) starts on its own, so you don't need Docker. In CI, a Postgres service container is used via `TEST_DATABASE_URL`. The suite refuses any database whose name lacks `test`, uses local file storage, and blanks every outbound API key.
 
+
+## Ingestion pipeline (`pipelines/ingest`)
+
+**Problem.** Agents and evals need real data whose every number can be traced and reproduced. Public portals revise files without notice, mix aggregates with countries, and use codes that mean nothing without their codebook.
+
+**How it works.** `sources.yaml` declares each source: URL, licence, parse options, a description for **every** column (including codebooks such as the ONISR accident codes), a unique key and the expected row count. The pipeline then:
+
+1. **Fetches** the bytes and pins their sha256 in `sources.lock.json`. Re-runs reuse the cache offline. If a publisher's bytes change, the run **stops** until someone re-pins with `--update-lock`, so no downstream number changes silently.
+2. **Parses** everything as text, then coerces each column to its declared type, **counting** values that do not fit instead of turning them into nulls.
+3. **Validates**: missing columns, row-count range, empty or duplicate keys, and more than 5% invalid values in a column are errors. A dataset with errors produces no artefacts.
+4. **Profiles** each column (null %, distinct values, range, top values, samples) and the temporal and geographic coverage.
+5. **Scores** quality on four transparent dimensions, scored against the snapshot date so it is reproducible: completeness of required columns (35%), validity (30%), key uniqueness (20%), timeliness (15%).
+6. **Writes** Parquet (for the query engine), a JSON **dataset card** (schema v1.0, also the extraction target of Module 2) and `data/catalog.json`.
+
+```bash
+cd pipelines/ingest && uv sync
+uv run datrust-ingest run            # all sources
+uv run datrust-ingest run --offline  # from the pinned cache only
+```
+
+**Results** (snapshot of 2026-12-02, 8/8 published):
+
+| Dataset | Publisher | Licence | Lang | Rows | Coverage | Quality | Compl. / Valid. / Uniq. / Timel. |
+|---|---|---|---|---:|---|---|---|
+| `eurostat_unemployment_monthly` | Eurostat | CC BY 4.0 | en | 4,437 | 2015-01 to 2024-12 | 98.3 (A) | 100.0 / 100.0 / 100.0 / 88.9 |
+| `eurostat_gdp_annual` | Eurostat | CC BY 4.0 | en | 637 | 2010 to 2023 | 96.8 (A) | 100.0 / 100.0 / 100.0 / 78.7 |
+| `eurostat_tourism_nights_monthly` | Eurostat | CC BY 4.0 | en | 2,767 | 2019-01 to 2024-12 | 98.1 (A) | 99.4 / 100.0 / 100.0 / 88.9 |
+| `eurostat_inflation_monthly` | Eurostat | CC BY 4.0 | en | 5,235 | 2015-01 to 2024-12 | 98.3 (A) | 100.0 / 100.0 / 100.0 / 88.9 |
+| `worldbank_life_expectancy` | World Bank | CC BY 4.0 | en | 6,118 | 2000 to 2022 | 95.1 (A) | 100.0 / 100.0 / 100.0 / 67.5 |
+| `odre_regional_energy` | ODRE | Licence Ouverte v2.0 (Etalab) | fr | 169 | 2013 to 2025 | 99.0 (A) | 97.1 / 100.0 / 100.0 / 100.0 |
+| `sncf_stations` | SNCF Gares & Connexions | ODbL 1.0 | fr | 2,792 | n/a | 100.0 (A) | 100.0 / 100.0 / 100.0 / n/a |
+| `onisr_road_accidents_2023` | ONISR | Licence Ouverte v2.0 (Etalab) | fr | 54,822 | 2023 to 2023 | 96.8 (A) | 99.9 / 100.0 / 100.0 / 78.7 |
+
+**What validation caught.** On the first run the World Bank source failed: 115 rows had an empty key. They are income-group aggregates ("High income", "Low income"...) with no ISO3 code. The parser now falls back to the World Bank's own code (`XD`, `XM`...) and the card says these rows are aggregates, not countries.
+
+**Trade-offs and limitations.**
+- Pinning by hash favours reproducibility over freshness: Eurostat revises often, so a fresh clone can hit a lock mismatch. Next step: mirror the pinned raw snapshot (object storage) and fall back to it, which CI evals need anyway.
+- The quality score measures structure, not truth: a well-formed but wrong value scores 100.
+- Kaggle was left out because its downloads need an account, which breaks clone-and-run.
 
 ## Data policy
 

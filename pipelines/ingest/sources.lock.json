@@ -1,0 +1,50 @@
+{
+  "eurostat_gdp_annual": {
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/nama_10_gdp/A.CP_MEUR.B1GQ.?format=SDMX-CSV&startPeriod=2010&endPeriod=2023",
+    "sha256": "095d95847b60d348334764a9a31787edbdb770f9d2b749efb45d3ae9901f171a",
+    "bytes": 48602,
+    "fetched_at": "2026-12-02T15:41:36+00:00"
+  },
+  "eurostat_inflation_monthly": {
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/prc_hicp_manr/M.RCH_A.CP00.?format=SDMX-CSV&startPeriod=2015-01&endPeriod=2024-12",
+    "sha256": "3c6bb5d3ff29806cb53cb83eb0e6bd4e1ae0a70f65b5564ea3e7b66fd9515906",
+    "bytes": 390826,
+    "fetched_at": "2026-12-02T15:41:39+00:00"
+  },
+  "eurostat_tourism_nights_monthly": {
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/tour_occ_nim/M.TOTAL.NR.I551-I553.?format=SDMX-CSV&startPeriod=2019-01&endPeriod=2024-12",
+    "sha256": "08517a9469599392a8a24bb3e33b4a7116ba842fec1234f34d6b1fd1016d8be1",
+    "bytes": 235089,
+    "fetched_at": "2026-12-02T15:41:37+00:00"
+  },
+  "eurostat_unemployment_monthly": {
+    "url": "https://ec.europa.eu/eurostat/api/dissemination/sdmx/2.1/data/une_rt_m/M.SA.TOTAL.PC_ACT.T.?format=SDMX-CSV&startPeriod=2015-01&endPeriod=2024-12",
+    "sha256": "e60e30653a60e2ef0f157ab15edef3885e9a3331fdbf451a8d376894eb272b0c",
+    "bytes": 339132,
+    "fetched_at": "2026-12-02T15:41:33+00:00"
+  },
+  "odre_regional_energy": {
+    "url": "https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets/consommation-annuelle-brute-regionale/exports/csv?delimiter=%3B",
+    "sha256": "d89a53ed6db41ef8c72576d19cf76ddd776ac339b761e9ba313aeb0d7d2dec56",
+    "bytes": 1940847,
+    "fetched_at": "2026-12-02T15:41:43+00:00"
+  },
+  "onisr_road_accidents_2023": {
+    "url": "https://static.data.gouv.fr/resources/bases-de-donnees-annuelles-des-accidents-corporels-de-la-circulation-routiere-annees-de-2005-a-2023/20241028-103125/caract-2023.csv",
+    "sha256": "e6cb8685b7e144e56365bed7c542bd90a95c3512431b9ba0e62a01cfd4a87ac0",
+    "bytes": 6591826,
+    "fetched_at": "2026-12-02T15:41:55+00:00"
+  },
+  "sncf_stations": {
+    "url": "https://ressources.data.sncf.com/api/explore/v2.1/catalog/datasets/gares-de-voyageurs/exports/csv?delimiter=%3B",
+    "sha256": "ee564804b2858fa235962046942f27e72313f242667259a32013f5afd9f6a70f",
+    "bytes": 264749,
+    "fetched_at": "2026-12-02T15:41:45+00:00"
+  },
+  "worldbank_life_expectancy": {
+    "url": "https://api.worldbank.org/v2/country/all/indicator/SP.DYN.LE00.IN?format=json&per_page=20000&date=2000:2022",
+    "sha256": "b89a1ee070d723a844581defc3047e617f05a62c05907840f5f49a0ad8c44d01",
+    "bytes": 1396871,
+    "fetched_at": "2026-12-02T15:41:39+00:00"
+  }
+}

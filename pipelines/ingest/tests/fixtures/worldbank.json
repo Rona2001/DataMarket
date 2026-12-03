@@ -1,0 +1,4 @@
+[{"page": 1, "pages": 1, "per_page": 20000, "total": 3, "lastupdated": "2026-11-11"},
+ [{"country": {"id": "JP", "value": "Japan"}, "countryiso3code": "JPN", "date": "2022", "value": 84.0},
+  {"country": {"id": "XD", "value": "High income"}, "countryiso3code": "", "date": "2022", "value": 80.1},
+  {"country": {"id": "XY", "value": "Not classified"}, "countryiso3code": "", "date": "2022", "value": null}]]
