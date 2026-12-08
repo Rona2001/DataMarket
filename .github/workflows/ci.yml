@@ -119,6 +119,23 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/datrust_agent_test
         run: uv run pytest -q
 
+  # ── Query engine: policy validator + locked-down DuckDB (adversarial tests) ──
+  query-engine:
+    name: Query engine (mypy strict + adversarial tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/query-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/query-engine/uv.lock
+      - run: uv sync --locked
+      - run: uv run mypy query_engine --config-file ../../pyproject.toml
+      - run: uv run pytest -q
+
   # ── Web build ─────────────────────────────────────────────────────────────
   web:
     name: Web build
