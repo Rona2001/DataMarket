@@ -10,7 +10,7 @@ This monorepo is also an AI-engineering portfolio. Every AI feature ships with t
 |---|---|---|
 | `apps/api` | Marketplace API: auth, catalog, verification, payments | FastAPI, SQLAlchemy, Postgres, Stripe |
 | `apps/web` | Web app | Next.js 14, TypeScript, Tailwind |
-| `apps/agent` | *(Module 1)* Search/read agent for "chat with data" | LangGraph, async FastAPI, pgvector |
+| `apps/agent` | Hybrid retrieval over dataset cards (this module), then the search/read agent | Postgres FTS, pgvector, fastembed, LangGraph (next) |
 | `apps/query-engine` | *(Module 1)* Sandboxed aggregate queries | DuckDB, sqlglot |
 | `pipelines/ingest` | Public-dataset ingestion: pinned snapshots, validation, profiling, quality score, Parquet + dataset cards | pandas, pydantic, Parquet |
 | `evals/` | *(Module 1)* Eval set and runners | DeepEval |
@@ -27,6 +27,7 @@ See [docs/step0-audit.md](docs/step0-audit.md) for the audit, target architectur
 - [x] PR 3: one-command Docker Compose (smoke-tested in CI)
 - [ ] Module 1: agentic chat with data + evals
   - [x] Ingestion pipeline: 8 public datasets, pinned and profiled
+  - [x] Hybrid retrieval: 40-query eval, recall@1 0.965 with rerank
 - [ ] Module 2: multilingual dataset-card extraction (prompting vs LoRA)
 - [ ] Module 3: MCP server
 
@@ -126,6 +127,53 @@ uv run datrust-ingest run --offline          # local cache only
 - Pinning by hash favours reproducibility over freshness. Picking up publisher revisions is a deliberate step: `--update-lock`, then `snapshot pack` and a new release.
 - The quality score measures structure, not truth: a well-formed but wrong value scores 100.
 - Kaggle was left out because its downloads need an account, which breaks clone-and-run.
+
+## Hybrid retrieval (`apps/agent/datrust_agent/retrieval`)
+
+**Problem.** The agent first has to find the right dataset and the right column. Buyers ask in French or English, often in words that appear nowhere in the documentation ("cost of living" for inflation, "accidents at night" for a coded `lum` column).
+
+**How it works.**
+- **Chunks** come from dataset cards only, never from rows. Each card gives 1 dataset chunk plus 1 chunk per column, and column chunks carry their codebook and profile. There are 61 chunks from 8 datasets.
+- **Store**: one Postgres table with a generated `tsvector` (English + French stemming, GIN index) and a `pgvector` embedding (HNSW, cosine). Accents are folded in Python on both sides, because `unaccent` is not available on every host.
+- **Lexical**: Postgres `ts_rank_cd` with OR-ed query terms. This is **not BM25**: Postgres has no IDF term. True BM25 needs an extension such as ParadeDB `pg_search`.
+- **Vector**: `paraphrase-multilingual-MiniLM-L12-v2` (384 dims, Apache-2.0, CPU).
+- **Hybrid**: reciprocal rank fusion, k = 60. It fuses ranks, not scores, so no calibration between the two scales is needed.
+- **Rerank**: `bge-reranker-v2-m3` (int8, multilingual, Apache-2.0) re-scores the top 30 fused chunks. `jina-reranker-v2-multilingual` was ruled out because its CC-BY-NC licence does not allow commercial use.
+
+**Evaluation.** 40 labelled queries (`evals/retrieval/queries.yaml`), each tagged: 28 EN and 12 FR, 16 cross-lingual, 9 paraphrase, 9 codebook, 3 look-alike. Metrics: dataset recall@k, MRR, and column hit@5 on the 22 queries that label columns.
+
+| Mode | recall@1 | recall@3 | MRR | column hit@5 | p95 latency* |
+|---|---:|---:|---:|---:|---:|
+| Lexical (Postgres FTS) | 0.740 | 0.844 | 0.821 | 0.727 | 2 ms |
+| Vector | 0.906 | 0.954 | 0.952 | 0.864 | 22 ms |
+| Hybrid (RRF) | 0.840 | 0.960 | 0.931 | 0.864 | 10 ms |
+| **Hybrid + rerank** | **0.965** | **0.994** | **1.000** | **1.000** | 141 s |
+
+\*Single process on an Intel MacBook CPU, embedding and reranking included. Look-alike queries have 3 or 4 relevant datasets, so their recall@1 cannot exceed 1/3. That is why MRR reaches 1.000 while recall@1 stays below 1.
+
+| Tag (recall@1) | Lexical | Vector | Hybrid | Hybrid + rerank |
+|---|---:|---:|---:|---:|
+| cross-lingual (16) | 0.625 | 1.000 | 0.812 | 1.000 |
+| paraphrase (9) | 0.667 | 0.889 | 0.889 | 1.000 |
+| codebook (9) | 0.889 | 0.889 | 0.889 | 1.000 |
+
+**Error analysis.**
+1. **A bug found by the eval.** In the first run, hybrid + rerank missed q18 ("espérance de vie à la naissance au Japon") although vector search ranked the World Bank dataset 1st, 2nd and 3rd. Lexical search returned 40 unrelated chunks: French function words ("de", "la", "au") are not English stopwords, so the English stemmer kept them and they matched every French document. RRF pushed the right chunks to rank 31, outside the reranker's top 30. The fix drops a word when either language treats it as a stopword. It raised recall@1 for hybrid from 0.815 to 0.840 and for rerank from 0.940 to 0.965, and a regression test now covers it. This was a bug fix, not parameter tuning, but the same 40 queries measured both runs: a held-out set is needed before tuning anything.
+2. **Unweighted hybrid is worse than vector alone** (0.840 against 0.906). Lexical search cannot bridge languages: FR queries over EN documentation (q02, q06) rank the French ODRE dataset first on shared words such as "annuel" and "pays". Equal-weight RRF lets the weak list demote the strong one. The cross-encoder recovers all of these.
+3. **Still hard:** look-alike queries (four Eurostat series with identical columns, recall@1 0.528 even with rerank) and "cost of living", which vector search maps to GDP. The agent's read step has to disambiguate these from the card contents.
+
+**Trade-offs and decisions.**
+- The reranker is the only setup that reaches column hit@5 = 1.0, but on this CPU it costs 5 s for 10 candidates and 20 s or more for 30. It is unusable interactively here. Next: measure it on the Cloud Run CPU, rerank fewer candidates, or move it to a GPU or a lighter model.
+- Until then, the agent's default is **vector** search (0.906 / 22 ms), with rerank as an option.
+- Limitation: 8 datasets is a small corpus. Dataset-level recall is easier here than on a real catalogue, which is why column-level hits are reported too.
+
+```bash
+cd apps/agent && uv sync
+export AGENT_DATABASE_URL=postgresql://...   # Postgres with pgvector
+uv run datrust-retrieval index
+uv run datrust-retrieval search "accidents la nuit sans éclairage public"
+uv run datrust-retrieval eval                # writes evals/results/retrieval.json
+```
 
 ## Data policy
 

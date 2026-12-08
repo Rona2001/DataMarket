@@ -43,3 +43,4 @@ logs/
 .storage/
 data/cards/
 data/catalog.json
+evals/results/
