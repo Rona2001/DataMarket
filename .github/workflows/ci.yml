@@ -112,7 +112,7 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: apps/agent/uv.lock
-      - run: uv sync --locked
+      - run: uv sync --locked --all-groups   # eval group: mypy also checks the DeepEval harness
       - run: uv run mypy datrust_agent --config-file ../../pyproject.toml
       - name: pytest
         env:

@@ -15,7 +15,7 @@ from datrust_agent import grounding
 from datrust_agent.graph import MAX_QUERIES, DataAgent
 from datrust_agent.llm import LLMError, LLMReply, OpenAICompatibleChat
 from datrust_agent.retrieval.store import Hit
-from datrust_agent.tools import EngineQueryTool
+from datrust_agent.tools import EngineQueryTool, QueryOutcome
 from query_engine.engine import QueryEngine
 from query_engine.policy import load_registry
 
@@ -227,8 +227,66 @@ async def test_llm_resamples_when_json_mode_breaks(monkeypatch: pytest.MonkeyPat
     assert [p["temperature"] for p in seen] == [0, 0.3, 0.3]
 
 
-async def test_llm_gives_up_after_two_resamples(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_llm_gives_up_after_resamples_and_the_plain_text_try(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GROQ_API_KEY", "test")
     broken = httpx.Response(400, text='{"error":{"code":"json_validate_failed"}}')
     with pytest.raises(LLMError, match="400"):
-        await _chat([broken, broken, broken], []).json("s", "u")
+        await _chat([broken] * 4, []).json("s", "u")
+
+
+async def test_llm_waits_out_the_minute_window_and_keeps_it_out_of_latency(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Seen in the first eval run: 1+2+4+8 s of backoff gave up before an 8K tokens/minute window reopened.
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    slept: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr("datrust_agent.llm.asyncio.sleep", fake_sleep)
+    tpm = httpx.Response(429, text="Rate limit reached on tokens per minute (TPM). Please try again in 41.5s.")
+    chat = _chat([tpm, _ok('{"action": "answer"}')], [])
+    reply = await chat.json("s", "u")
+    assert slept == [42.0] and chat.throttled_ms == 42000.0
+    assert reply.latency_ms < 1000  # the wait is not counted as latency
+
+
+async def test_llm_fails_at_once_on_a_daily_quota(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    tpd = httpx.Response(429, text="Rate limit reached on tokens per day (TPD): Limit 200000. Try again in 2h.")
+    with pytest.raises(LLMError, match="429"):
+        await _chat([tpd], []).json("s", "u")
+
+
+async def test_llm_drops_json_mode_as_a_last_resort(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Seen in the eval dev run: one prompt failed Groq's JSON mode on every resample.
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    seen: list[dict[str, Any]] = []
+    broken = httpx.Response(400, text='{"error":{"code":"json_validate_failed"}}')
+    reply = await _chat([broken, broken, broken, _ok('Here it is: {"action": "answer"} done')], seen).json("s", "u")
+    assert reply.data == {"action": "answer"}
+    assert ["response_format" in p for p in seen] == [True, True, True, False]
+
+
+class _ManyRows:
+    """A query tool returning more rows than the model is shown, or none."""
+
+    def __init__(self, rows: int) -> None:
+        self.rows = rows
+
+    def schema(self, dataset_ids: list[str]) -> dict[str, dict[str, str]]:
+        return {"crashes": {"region": "public"}}
+
+    async def run(self, sql: str) -> QueryOutcome:
+        return QueryOutcome(True, sql, ["region", "n"], [[f"r{i}", 100 - i] for i in range(self.rows)],
+                            dataset="crashes")
+
+
+@pytest.mark.parametrize(("rows", "note"), [
+    (45, "showing 20 of 45 rows"),        # eval dev run v1: the top country was row 21+, unseen
+    (0, "no row returned"),               # eval dev run v1: a label filter matched nothing
+])
+async def test_the_model_is_told_when_a_result_is_cut_or_empty(rows: int, note: str) -> None:
+    llm = ScriptedLLM([{"action": "query", "sql": "SELECT region, count(*) AS n FROM crashes GROUP BY region"},
+                       {"action": "cannot_answer", "answer": "No."}])
+    await DataAgent(llm, FakeSearcher(), _ManyRows(rows)).ask("Top region?")
+    assert note in llm.prompts[1]

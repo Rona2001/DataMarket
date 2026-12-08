@@ -43,4 +43,7 @@ logs/
 .storage/
 data/cards/
 data/catalog.json
-evals/results/
+# LLM eval answers are kept: re-running them costs quota and they back the reported numbers.
+evals/results/*
+!evals/results/agent/
+!evals/results/agent.json
