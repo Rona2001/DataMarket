@@ -1,0 +1,6 @@
+# Reviewed false positives. Each entry is one finding's exact fingerprint
+# (commit:file:rule:line), so it cannot hide a different secret elsewhere.
+#
+# 2026-12-08: generic-api-key matched the docstring "Bag of hashed tokens, L2-normalised"
+# in the test-only HashEmbedder. No secret.
+bb7f4f95a8ca0543b11143b21179c3d4c0ff3af6:apps/agent/datrust_agent/retrieval/models.py:generic-api-key:68
