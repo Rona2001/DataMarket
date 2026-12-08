@@ -1,0 +1,20 @@
+# Access policy per dataset (sellers will set these; here: the platform's choices
+# for the public demo datasets). Columns not listed are public.
+limits:
+  min_group_size: 10   # preview mode: smaller groups are suppressed
+  max_rows: 1000
+  timeout_s: 5
+  memory_limit: 256MB
+  threads: 2
+
+datasets:
+  onisr_road_accidents_2023:
+    note: >-
+      Date, time, commune and street together can single out one accident and the
+      people involved. The street address and accident id are hidden; exact
+      coordinates are aggregate-only.
+    hidden: [adr, num_acc]
+    restricted: [lat, lon]
+  sncf_stations:
+    note: Station identifiers are internal codes with no analytical use.
+    hidden: [id]

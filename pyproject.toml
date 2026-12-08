@@ -26,6 +26,8 @@ known-first-party = ["app", "main", "tests"]
 
 [tool.mypy]
 python_version = "3.11"
+# Understands pydantic models (Field defaults, validators) under strict checking.
+plugins = ["pydantic.mypy"]
 ignore_missing_imports = true
 warn_unused_ignores = true
 # Legacy marketplace code is type-checked loosely; new services (agent, query engine) run strict.

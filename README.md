@@ -11,7 +11,7 @@ This monorepo is also an AI-engineering portfolio. Every AI feature ships with t
 | `apps/api` | Marketplace API: auth, catalog, verification, payments | FastAPI, SQLAlchemy, Postgres, Stripe |
 | `apps/web` | Web app | Next.js 14, TypeScript, Tailwind |
 | `apps/agent` | Hybrid retrieval over dataset cards (this module), then the search/read agent | Postgres FTS, pgvector, fastembed, LangGraph (next) |
-| `apps/query-engine` | *(Module 1)* Sandboxed aggregate queries | DuckDB, sqlglot |
+| `apps/query-engine` | Sandboxed queries: policy-checked SQL on a locked-down DuckDB, k-threshold in preview | DuckDB, sqlglot |
 | `pipelines/ingest` | Public-dataset ingestion: pinned snapshots, validation, profiling, quality score, Parquet + dataset cards | pandas, pydantic, Parquet |
 | `evals/` | *(Module 1)* Eval set and runners | DeepEval |
 | `apps/mcp` | *(Module 3)* MCP server for AI agents | TypeScript MCP SDK |
@@ -28,6 +28,7 @@ See [docs/step0-audit.md](docs/step0-audit.md) for the audit, target architectur
 - [ ] Module 1: agentic chat with data + evals
   - [x] Ingestion pipeline: 8 public datasets, pinned and profiled
   - [x] Hybrid retrieval: 40-query eval, recall@1 0.965 with rerank
+  - [x] Sandboxed query engine: 70 adversarial tests
 - [ ] Module 2: multilingual dataset-card extraction (prompting vs LoRA)
 - [ ] Module 3: MCP server
 
@@ -173,6 +174,47 @@ export AGENT_DATABASE_URL=postgresql://...   # Postgres with pgvector
 uv run datrust-retrieval index
 uv run datrust-retrieval search "accidents la nuit sans éclairage public"
 uv run datrust-retrieval eval                # writes evals/results/retrieval.json
+```
+
+## Sandboxed query engine (`apps/query-engine`)
+
+**Problem.** "How many night-time accidents happened in the rain?" needs a computed number. A buyer (or an agent acting for one) must get that number **without** seeing rows they have not paid for, and without being able to read anything but the dataset.
+
+**Access model** (`policies.yaml`, per dataset):
+
+| Column level | Allowed | Example |
+|---|---|---|
+| public | select, group, filter, aggregate | `dep`, `lum`, `atm` |
+| restricted | only inside SUM / AVG / COUNT…; never alone, in WHERE / GROUP BY / ORDER BY, or in MIN / MAX / MEDIAN (which return one row's value) | accident `lat`, `lon` |
+| hidden | never, and **not even loaded** | accident `adr`, `num_acc` |
+
+| Mode | Rule |
+|---|---|
+| preview (before purchase) | aggregates only; every returned group covers at least **k = 10** rows (enforced with `HAVING count(*) >= k`, before LIMIT); the number of suppressed groups is reported |
+| licensed | rows allowed for public columns, capped at 1,000 with truncation reported |
+
+**Defence in depth.** A bug in one layer does not open the data:
+1. **AST validator** (sqlglot). It is allowlist-only: exactly one `SELECT` on exactly one registered dataset, listed functions only, and no subqueries, CTEs, joins, set operations or window functions in v1. The query that runs is **regenerated from the checked AST**, never the caller's text.
+2. **Hidden columns are not loaded** into DuckDB.
+3. **DuckDB is locked down**: external access off (no file or network reads), extension auto-install and auto-load off, `lock_configuration`, memory and thread limits.
+4. A **watchdog interrupts** queries past the timeout.
+5. A **post-execution check** raises if any group below k ever reaches the result.
+
+Refusals carry a stable code (`hidden_column`, `raw_rows_before_purchase`, `forbidden_function`…) for the agent and, later, the audit log.
+
+**Adversarial tests (70).** Write statements (DROP, COPY, ATTACH, SET, INSTALL, PRAGMA…) and stacked statements. File and URL reads (`read_csv('/etc/passwd')`, `FROM '/etc/passwd'`, `FROM 'https://…'`), system tables and functions. Value-leaking aggregates (`string_agg`, `list`, `any_value`, `arg_max`, `first`, `quantile_disc`). Hidden columns in every clause. Restricted columns in WHERE, GROUP BY, ORDER BY, MIN / MAX / MEDIAN and `FILTER`. Raw rows in preview. Isolating filters. The sandbox itself, below the validator: file reads disabled, configuration locked, runaway query interrupted.
+
+**What building it caught.** The first version suppressed small groups **after** the row cap. A query with thousands of tiny groups filled the 1,000-row window, and the large groups behind it were silently dropped. The threshold now runs inside SQL before LIMIT, and a regression test covers it.
+
+**Known limits.**
+- A size threshold does not stop **differencing attacks**: two allowed queries whose difference isolates one row. The real defence is per-buyer query auditing and budgets (Module 3) or differential privacy.
+- MIN / MAX on *public* columns are allowed in preview (k ≥ 10 groups).
+- Tables are loaded in memory: fine for these datasets, but large catalogues need `read_parquet` views plus DuckDB's allowed-paths settings instead.
+
+```bash
+cd apps/query-engine && uv sync
+uv run datrust-query describe
+uv run datrust-query run "SELECT atm, count(*) AS n FROM onisr_road_accidents_2023 WHERE lum IN ('3','4') GROUP BY atm"
 ```
 
 ## Data policy
