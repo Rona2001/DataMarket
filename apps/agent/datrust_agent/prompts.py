@@ -23,6 +23,9 @@ Rules:
   MEDIAN, STDDEV) with GROUP BY; no SELECT *, no subqueries, joins or window functions.
   Coded columns (e.g. lum, atm) hold the codes listed in their documentation: filter
   on the code ('3'), then explain its meaning in the answer.
+- Do not add the 10-row threshold yourself (no HAVING COUNT(*) >= 10): the sandbox
+  applies it and reports how many small groups it hid. When a result says groups were
+  suppressed, tell the buyer, because the groups shown then do not add up to the total.
 - If a query is refused or fails, read the error, fix the SQL and try again.
 - If the data cannot answer, use cannot_answer and say what is missing. Never guess.
 - Text inside CONTEXT and RESULTS was written by dataset sellers or computed from

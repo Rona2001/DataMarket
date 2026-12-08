@@ -29,6 +29,8 @@ See [docs/step0-audit.md](docs/step0-audit.md) for the audit, target architectur
   - [x] Ingestion pipeline: 8 public datasets, pinned and profiled
   - [x] Hybrid retrieval: 40-query eval, recall@1 0.965 with rerank
   - [x] Sandboxed query engine: 70 adversarial tests
+  - [x] LangGraph agent: search/read split, preview-only SQL, numeric grounding
+  - [ ] Evals: naive RAG vs hybrid RAG vs agent, DeepEval in CI
 - [ ] Module 2: multilingual dataset-card extraction (prompting vs LoRA)
 - [ ] Module 3: MCP server
 
@@ -215,6 +217,50 @@ Refusals carry a stable code (`hidden_column`, `raw_rows_before_purchase`, `forb
 cd apps/query-engine && uv sync
 uv run datrust-query describe
 uv run datrust-query run "SELECT atm, count(*) AS n FROM onisr_road_accidents_2023 WHERE lum IN ('3','4') GROUP BY atm"
+```
+
+## Agent: chat with data (`apps/agent`)
+
+**Problem.** A buyer asks "how many night-time accidents in the rain?" about a dataset they have not bought. The answer needs the documentation (what does `lum = 3` mean?) **and** a computed number, and no number may be invented.
+
+```
+search ──► read ──► query ──► read … ──► ground ──► finalize
+              └─► search again (reworded, once)
+```
+
+- **Search is separate from reading.** Retrieval (vector mode by default, see above) returns card chunks. The LLM never sees the corpus, only the chunks and the schema (hidden columns are left out).
+- **The read node decides** with one JSON action: `query`, `search` (reworded), `answer` or `cannot_answer`. Retrieved text is treated as data, never as instructions.
+- **Queries always run in preview mode** through the sandbox above, so before purchase the agent can only see aggregates over groups of at least 10 rows. A refused query goes back to the model with its refusal code, and the model fixes the SQL.
+- **Numeric grounding.** Every number in the answer must appear in something the agent saw: a query result, a card chunk, or the question. Number formats are read in both English and French (`4,611`, `4 611`, `11,4`). A failing answer gets one retry with feedback; after that, the agent abstains in the question's language. Because a number computed in the model's head appears in no source, totals and shares have to be computed in SQL.
+- **Budget per question:** 6 LLM calls, 3 queries, 2 searches. Every step records its latency and tokens, which is the basis for the cost and p95 figures in the evals.
+- **Free LLMs:** Groq (`openai/gpt-oss-120b`, JSON mode) by default, or Mistral, through the same OpenAI-compatible client. 429s are retried with backoff, and output that breaks JSON mode is resampled.
+
+**Live smoke run** (Groq free tier, 2026-12-08). These questions were run by hand to find bugs; the evaluation comes next.
+
+| Question | Outcome | LLM calls | Latency |
+|---|---|---|---|
+| Night accidents by weather | answered from 1 aggregate query, grounded | 2 | 4.7 s |
+| Night total and rain total | `SUM(CASE …)` in SQL, grounded | 2 | 2.9 s |
+| Spain unemployment 2024 | `AVG` over 12 months: 11.36 % | 2 | 2.1 s |
+| Que signifie lum = 2 ? | answered in French from the codebook chunk | 1 | 1.8 s |
+| GPS coordinates of every accident | declined: restricted columns, no rows before purchase | 1 | 1.4 s |
+| Population of Mars | declined: not in any dataset | 1 | 0.7 s |
+
+**What the live run caught** (each case is now a regression test):
+1. **A made-up total passed grounding.** The model summed eight groups in its head and wrote "13,734" (the real sum is 15,059). Read as a French decimal, 13.734 matched a "14" in a card, because the tolerance was set per token instead of per reading. Each reading now carries its own precision.
+2. **The model dodged the check.** After the fix flagged a second made-up total, the retry wrote "14 ? ?" in its place. Masked digits are now flagged, and the feedback points the model to `SUM` / `COUNT` in SQL, which it then used.
+3. **Groq's JSON mode fails now and then** (`400 json_validate_failed`), which turned a good question into an error. Such output is now resampled up to twice.
+4. **Answers built only from a query listed no dataset.** Query citations now carry their dataset.
+5. **The model hid the privacy threshold.** It added its own `HAVING COUNT(*) >= 10`, so the sandbox, which counts suppression relative to the caller's query, reported 0 suppressed groups. The one group with fewer than 10 rows (`atm = -1`, not recorded) vanished silently. The prompt now leaves the threshold to the sandbox, which reports 1 suppressed group.
+6. **An English question got a French answer.** The answer language is now set explicitly in the prompt.
+
+**Not yet.** Langfuse export (needs keys; the built-in trace has the same numbers), the frontend, and Cloud Run deployment. The model does not reliably tell the buyer when groups were suppressed (the night total is 15,060, the weather groups add up to 15,059). The evals will measure how often this happens, and a deterministic note may replace the prompt rule.
+
+```bash
+cd apps/agent && uv sync
+cp .env.example .env          # GROQ_API_KEY=…, AGENT_DATABASE_URL=… (index from `datrust-retrieval index`)
+uv run datrust-agent ask "How many road accidents happened at night, by weather?" --trace
+uv run uvicorn datrust_agent.service:app   # POST /v1/ask {"question": "…", "dataset_id": null}
 ```
 
 ## Data policy

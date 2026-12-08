@@ -179,7 +179,9 @@ class DataAgent:
             return {"answer": answer, "citations": list(state["decision"].get("citations") or []),
                     "status": "answered", "unsupported_numbers": []}
         feedback = (f"Your answer contained numbers that appear in no source: {', '.join(report.unsupported)}. "
-                    "Do not compute in your head: run a query that returns these numbers, or remove them.")
+                    "Do not compute in your head. If the buyer needs that number (a total, a share, a difference), "
+                    "run a query that returns it, e.g. SUM or COUNT without GROUP BY; otherwise drop the claim. "
+                    "Never replace digits with placeholders.")
         return {"unsupported_numbers": report.unsupported, "feedback": [feedback],
                 "grounding_retries": state["grounding_retries"] + 1, "status": "ungrounded"}
 
@@ -205,7 +207,8 @@ class DataAgent:
     # ── Prompt and result ─────────────────────────────────────────────────────
 
     def _prompt(self, state: AgentState) -> str:
-        parts = [f"QUESTION: {state['question']}"]
+        parts = [f"QUESTION: {state['question']}",
+                 f"ANSWER LANGUAGE: {'French' if _french(state['question']) else 'English'}"]
         if state.get("dataset_id"):
             parts.append(f"The buyer is on the page of dataset '{state['dataset_id']}'.")
         parts.append("CONTEXT:")
@@ -238,8 +241,10 @@ class DataAgent:
                 h = labels[label]
                 citations.append({"id": label, "type": "chunk", "chunk": h.chunk_id, "dataset": h.dataset_id})
             elif label in queries and queries[label].ok:
-                citations.append({"id": label, "type": "query", "sql": queries[label].sql})
-        used = [c["dataset"] for c in citations if c["type"] == "chunk"]
+                citations.append({"id": label, "type": "query", "sql": queries[label].sql,
+                                  "dataset": queries[label].dataset})
+        # An answer can rest on a query alone; its dataset is a source like a cited chunk's.
+        used = [c["dataset"] for c in citations if c.get("dataset")]
         return AgentResult(
             question=final["question"], status=final.get("status", "error"), answer=final.get("answer", ""),
             citations=citations, datasets=list(dict.fromkeys(used)),

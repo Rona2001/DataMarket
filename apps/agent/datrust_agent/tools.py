@@ -30,6 +30,7 @@ class QueryOutcome:
     message: str | None = None
     suppressed_groups: int = 0
     truncated: bool = False
+    dataset: str | None = None
 
 
 class Searcher(Protocol):
@@ -72,4 +73,5 @@ class EngineQueryTool:
         except (QueryTimeout, QueryFailed) as exc:
             return QueryOutcome(False, sql, [], [], type(exc).__name__, str(exc))
         return QueryOutcome(True, result.executed_sql, result.columns, result.rows,
-                            suppressed_groups=result.suppressed_groups, truncated=result.truncated)
+                            suppressed_groups=result.suppressed_groups, truncated=result.truncated,
+                            dataset=result.dataset)

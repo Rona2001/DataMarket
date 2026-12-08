@@ -8,11 +8,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import httpx
 import pandas as pd
 import pytest
 from datrust_agent import grounding
 from datrust_agent.graph import MAX_QUERIES, DataAgent
-from datrust_agent.llm import LLMError, LLMReply
+from datrust_agent.llm import LLMError, LLMReply, OpenAICompatibleChat
 from datrust_agent.retrieval.store import Hit
 from datrust_agent.tools import EngineQueryTool
 from query_engine.engine import QueryEngine
@@ -76,6 +77,7 @@ async def test_answers_from_documentation_without_querying(engine: QueryEngine) 
     assert result.status == "answered" and result.citations[0]["chunk"] == "crashes#dataset"
     assert result.trace["queries"] == 0 and result.trace["llm_calls"] == 1
     assert "Crash records" in llm.prompts[0] and "crashes: region=public" in llm.prompts[0]
+    assert "ANSWER LANGUAGE: English" in llm.prompts[0]  # live run: an English question got a French answer
 
 
 async def test_queries_then_answers_with_the_result(engine: QueryEngine) -> None:
@@ -85,7 +87,8 @@ async def test_queries_then_answers_with_the_result(engine: QueryEngine) -> None
     ], engine)
     result = await a.ask("Day versus night accidents?")
     assert result.status == "answered"
-    assert result.citations == [{"id": "Q1", "type": "query", "sql": result.queries[0]["sql"]}]
+    assert result.citations == [{"id": "Q1", "type": "query", "sql": result.queries[0]["sql"], "dataset": "crashes"}]
+    assert result.datasets == ["crashes"]  # a query-only answer still names its dataset
     assert '"rows": [["day", 30], ["night", 15]]' in llm.prompts[1]
     assert result.trace["input_tokens"] == 200 and result.trace["output_tokens"] == 40
 
@@ -181,6 +184,13 @@ async def test_citations_to_unknown_or_failed_sources_are_dropped(engine: QueryE
     ("Night is 33.3% of all", [], [15, 45], False),      # arithmetic done in the head
     ("Top 3 regions", [], [], True),                     # small integers ignored
     ("Coverage 2015 to 2024", ["time 2015-01 to 2024-12"], [], True),
+    # Live-run regression: a total summed in the head, read as French 13.734, matched "14" in a card.
+    ("Total 13,734 night accidents", ["lum: 14 categories"], [2831, 10636, 561], False),
+    ("Total 13,734 night accidents", [], [13734], True),
+    ("Taux 13,7 %", ["14 regions"], [], False),          # a decimal must match to its own precision
+    ("Total 14 ? ? accidents", ["14 regions"], [], False),  # live run: digits masked to dodge the check
+    ("Is 2023 covered? Yes.", ["2023"], [], True),           # a question mark after a number is fine
+    ("Couvre-t-il 2023 ? Oui.", ["2023"], [], True),         # French spaces it
 ])
 def test_grounding(answer: str, sources: list[str], values: list[Any], grounded: bool) -> None:
     assert grounding.check(answer, "question?", sources, values).grounded is grounded
@@ -188,3 +198,37 @@ def test_grounding(answer: str, sources: list[str], values: list[Any], grounded:
 
 def test_numbers_from_the_question_are_allowed() -> None:
     assert grounding.check("Yes, 2022 had the peak.", "What happened in 2022?", [], []).grounded
+
+
+# ── LLM client ────────────────────────────────────────────────────────────────
+
+def _chat(responses: list[httpx.Response], seen: list[dict[str, Any]]) -> OpenAICompatibleChat:
+    queue = list(responses)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return queue.pop(0)
+
+    return OpenAICompatibleChat("groq", "m", client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+
+def _ok(content: str) -> httpx.Response:
+    return httpx.Response(200, json={"choices": [{"message": {"content": content}}],
+                                     "usage": {"prompt_tokens": 7, "completion_tokens": 3}})
+
+
+async def test_llm_resamples_when_json_mode_breaks(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Seen live: Groq answers 400 json_validate_failed now and then.
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    seen: list[dict[str, Any]] = []
+    broken = httpx.Response(400, text='{"error":{"code":"json_validate_failed"}}')
+    reply = await _chat([broken, _ok("not json"), _ok('{"action": "answer"}')], seen).json("s", "u")
+    assert reply.data == {"action": "answer"} and reply.input_tokens == 7
+    assert [p["temperature"] for p in seen] == [0, 0.3, 0.3]
+
+
+async def test_llm_gives_up_after_two_resamples(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    broken = httpx.Response(400, text='{"error":{"code":"json_validate_failed"}}')
+    with pytest.raises(LLMError, match="400"):
+        await _chat([broken, broken, broken], []).json("s", "u")
