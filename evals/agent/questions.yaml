@@ -388,7 +388,9 @@ questions:
     kind: doc
     dataset: eurostat_gdp_annual
     question: In what unit are the values of the annual GDP dataset expressed?
-    accept: [[million], [euro, EUR, €]]
+    # "euros" added after the held-out run: "million euros" is right and was scored wrong
+    # (whole-word match). Ground-truth fix, disclosed in the README; no system was changed.
+    accept: [[million], [euro, euros, EUR, €]]
   - id: d12
     split: dev
     lang: en
