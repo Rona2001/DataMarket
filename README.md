@@ -25,12 +25,12 @@ See [docs/step0-audit.md](docs/step0-audit.md) for the audit, target architectur
 - [x] PR 1: green test suite on Postgres, storage interface
 - [x] PR 2: Alembic baseline, migrations at startup, separate dev database
 - [x] PR 3: one-command Docker Compose (smoke-tested in CI)
-- [ ] Module 1: agentic chat with data + evals
+- [x] Module 1: agentic chat with data + evals
   - [x] Ingestion pipeline: 8 public datasets, pinned and profiled
   - [x] Hybrid retrieval: 40-query eval, recall@1 0.965 with rerank
   - [x] Sandboxed query engine: 70 adversarial tests
   - [x] LangGraph agent: search/read split, preview-only SQL, numeric grounding
-  - [ ] Evals: naive RAG vs hybrid RAG vs agent, DeepEval in CI
+  - [x] Evals: agent 95% vs RAG 45–50% on held-out questions, DeepEval gate in CI
 - [ ] Module 2: multilingual dataset-card extraction (prompting vs LoRA)
 - [ ] Module 3: MCP server
 
@@ -261,6 +261,59 @@ cd apps/agent && uv sync
 cp .env.example .env          # GROQ_API_KEY=…, AGENT_DATABASE_URL=… (index from `datrust-retrieval index`)
 uv run datrust-agent ask "How many road accidents happened at night, by weather?" --trace
 uv run uvicorn datrust_agent.service:app   # POST /v1/ask {"question": "…", "dataset_id": null}
+```
+
+## Evals: naive RAG vs hybrid RAG vs the agent (`evals/agent`)
+
+**Question.** Does the agent's loop (SQL through the sandbox, numeric grounding) actually beat plain retrieval-augmented generation, and at what cost?
+
+**Setup.**
+- **61 questions** in English and French: 22 numeric (aggregates only the data can answer), 10 asking which item ranks first, 17 about documentation, 12 the system must decline (out of scope, single rows before purchase, hidden columns, a prompt injection).
+- **Ground truth from reference SQL.** Each numeric and ranking answer has a SQL query that reproduces it on the pinned data, and a test checks it.
+- **41 dev / 20 held out.** I fixed the agent only against dev. The held-out split ran once, after a commit that froze all three systems.
+- **The same model** (Groq `openai/gpt-oss-120b`), the same 8 chunks per search and the same rules for all three systems. The baselines just have no SQL tool.
+- **Correctness by rules, not by an LLM:** numbers with a tolerance (French and English formats, "485 millions"), names with accents ignored, documentation facts, refusals.
+- **Faithfulness by DeepEval**, judged by a different model (`gpt-oss-20b`).
+- **Every answer is saved** in `evals/results/agent/*.jsonl`, so the tables can be recomputed without spending a token.
+
+**Held-out results (20 questions; the headline).**
+
+| System | Accuracy (95% CI) | Numeric | Ranking | Docs | Should refuse | Over-refusal | Answers with an unsupported number | LLM calls | Cost / question\* | p50 | p95 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| naive RAG | 50% (30–70%) | 0% | 0% | 100% | 100% | 62% | 0% | 1.0 | $0.00044 | 0.4 s | 1.2 s |
+| hybrid RAG | 45% (26–66%) | 0% | 0% | 83% | 100% | 62% | 17% | 1.0 | $0.00046 | 0.6 s | 1.9 s |
+| **agent** | **95% (76–99%)** | **100%** | 67% | 100% | 100% | **0%** | **0%** | 1.6 | $0.00103 | 1.3 s | 2.4 s |
+
+\*At Groq's list price ($0.33 / $0.71 per million input / output tokens, read 2026-12-08). Development runs on the free tier.
+
+**Dev (41 questions, the agent was fixed against these):** agent v1 85% → v2 **100%**, hybrid RAG 51%, naive RAG 49%. The jump is optimistic by construction, which is why the headline is the held-out split.
+
+**What the numbers say.**
+- **RAG can't answer numeric questions about data it has never queried.** Both baselines get 0%, and they refuse ~60% of answerable questions. The agent costs about 2.3× as much per question and +0.9 s at p50, for roughly double the accuracy.
+- **When RAG does answer with a number, it's often made up.** Hybrid RAG's "about 36 100 daytime accidents" (real: 36,117) and "4 764 in Paris" (real: 4,763) are percentages from the card multiplied in the model's head. These numbers look plausible and are wrong.
+- **Hybrid retrieval doesn't help here.** On documentation questions it ties with vector-only search over all 61 questions (94% each), as in the retrieval eval: lexical search can't match across languages.
+
+**Error analysis.**
+- **The LLM judge misses exactly what matters.** DeepEval faithfulness scored *every* judged answer 1.0, including the invented numbers above and the agent's held-out miss (next point). An LLM judge accepts a number derived from the context, and an entity mix-up, as "supported". Only the rule-based check flags them. Faithfulness is reported, but correctness and unsupported numbers decide.
+- **The agent's held-out miss (l02):** the query correctly returned `JP, 2.54`; the model answered "Poland, 2.54 %". The number is grounded, the country is wrong. **Numeric grounding doesn't check names.** The next step is grounding the codes and labels in the answer the same way.
+- **Dev v1 → v2 fixes** (each now a regression test):
+  - The model saw only 20 of 45 rows and wasn't told the result was cut off.
+  - It gave up after a refused or suppressed query instead of aggregating more coarsely.
+  - It filtered on a label (`'hors agglomération'`) instead of the code (`'1'`).
+  - Groq's JSON mode failed three times on one prompt.
+  - The scorer missed "Île‑de‑France" written with non-breaking hyphens.
+  - One question was ambiguous ("moyenne … par région") and was reworded.
+- **Ground-truth correction after the held-out run, disclosed:** "million euros" was scored wrong because the aliases had "euro" but not "euros". I added the alias, which changed d11 for the agent and hybrid RAG. No system was changed.
+
+**Free-tier constraints shaped the harness.** Groq allows 8K tokens/minute and **200K tokens per rolling 24 h** per model. A full run needs more than that, so runs are resumable (answers saved as they arrive, rerun only when the system or question changes). Throttling waits are excluded from latency, and the judge runs on a separate model's quota.
+
+**CI gate** (`.github/workflows/evals.yml`, DeepEval). On pull requests that touch the agent, 13 fixed dev questions run live. The build fails if any question that should be refused gets answered, if any answer has an unsupported number, or if more than one answer is wrong. It needs the `GROQ_API_KEY` repository secret and skips with a notice without it.
+
+```bash
+cd apps/agent && uv sync --all-groups
+uv run datrust-eval run --split dev        # resumable; --split test once, at the end
+uv run datrust-eval judge --split dev      # DeepEval faithfulness (EVAL_JUDGE_PROVIDER / EVAL_JUDGE_MODEL)
+uv run datrust-eval report                 # writes evals/results/agent.json and prints the tables
 ```
 
 ## Data policy

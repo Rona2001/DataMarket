@@ -73,7 +73,7 @@ class AgentResult:
         return vars(self)
 
 
-def _french(text: str) -> bool:
+def is_french(text: str) -> bool:
     return bool(re.search(r"[éèêàùç]|\b(les|des|est|quel|quelle|combien|pour|dans)\b", text.lower()))
 
 
@@ -193,7 +193,7 @@ class DataAgent:
 
     async def _finalize(self, state: AgentState) -> AgentState:
         status = state.get("status")
-        lang = "fr" if _french(state["question"]) else "en"
+        lang = "fr" if is_french(state["question"]) else "en"
         if status in ("answered", "error"):
             return {}
         if status == "ungrounded":
@@ -208,7 +208,7 @@ class DataAgent:
 
     def _prompt(self, state: AgentState) -> str:
         parts = [f"QUESTION: {state['question']}",
-                 f"ANSWER LANGUAGE: {'French' if _french(state['question']) else 'English'}"]
+                 f"ANSWER LANGUAGE: {'French' if is_french(state['question']) else 'English'}"]
         if state.get("dataset_id"):
             parts.append(f"The buyer is on the page of dataset '{state['dataset_id']}'.")
         parts.append("CONTEXT:")
@@ -223,7 +223,16 @@ class DataAgent:
                 if q.ok:
                     body = json.dumps({"columns": q.columns, "rows": q.rows[:ROWS_SHOWN]}, ensure_ascii=False,
                                       default=str)
-                    extra = f" ({q.suppressed_groups} small groups suppressed)" if q.suppressed_groups else ""
+                    notes = []
+                    if len(q.rows) > ROWS_SHOWN:  # eval dev run v1: the top item sat past row 20, unseen
+                        notes.append(f"showing {ROWS_SHOWN} of {len(q.rows)} rows; use ORDER BY and LIMIT "
+                                     "to see the rows you need")
+                    if q.suppressed_groups:
+                        notes.append(f"{q.suppressed_groups} small groups suppressed")
+                    if not q.rows:
+                        notes.append("no row returned: either nothing matched the filter (check the coded "
+                                     "values) or the only group had fewer than 10 rows")
+                    extra = f" ({'; '.join(notes)})" if notes else ""
                     parts.append(f"[Q{i}] {q.sql}{extra}\n{body}")
                 else:
                     parts.append(f"[Q{i}] REFUSED {q.error_code}: {q.message}\nSQL was: {q.sql}")

@@ -60,6 +60,11 @@ def numbers_in(text: str) -> list[str]:
     return [m.group(0) for m in _NUMBER.finditer(text)]
 
 
+def number_matches(text: str) -> list[re.Match[str]]:
+    """Numbers in `text` with their positions (the eval scorer reads the word after each)."""
+    return list(_NUMBER.finditer(text))
+
+
 @dataclass(frozen=True)
 class GroundingReport:
     grounded: bool

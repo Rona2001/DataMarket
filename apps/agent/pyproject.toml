@@ -23,12 +23,16 @@ dependencies = [
 [project.scripts]
 datrust-retrieval = "datrust_agent.retrieval.cli:main"
 datrust-agent = "datrust_agent.cli:main"
+datrust-eval = "datrust_agent.evals.cli:main"
 
 [tool.uv.sources]
 datrust-query-engine = { path = "../query-engine", editable = true }
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "mypy>=1.10", "types-pyyaml", "pgserver==0.1.4", "pandas>=2.2,<2.3", "pyarrow>=16"]
+eval = [
+    "deepeval>=3",
+]
 
 [build-system]
 requires = ["hatchling"]
